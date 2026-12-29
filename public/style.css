@@ -2308,3 +2308,157 @@ html, body {
   box-sizing: border-box;
 }
 /* KAAMNEAR_1000_PARTNERS_DIR_END */
+
+/* KAAMNEAR_HOME_INLINE_PARTNERS_START */
+.knHomeInlineWrap {
+  margin-top: 18px;
+}
+.knHomeBar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.knHomeBar input {
+  flex: 1;
+  min-width: 220px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  font-size: 14px;
+}
+.knHomeBar select {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  font-size: 14px;
+}
+.knHomeCatPills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.knHomeFilterStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  opacity: 0.82;
+  margin-bottom: 12px;
+}
+.knHomePartnersGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+.knHomeProCard {
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.knHomeProHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.knHomeAvatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.knHomeNameRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.knVerifiedTag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+.knHomeSubRow {
+  font-size: 13px;
+  opacity: 0.82;
+  display: flex;
+  gap: 6px;
+}
+.knAvailOn { color: #16a34a; font-weight: 600; }
+.knAvailOff { color: #dc2626; font-weight: 600; }
+.knHomeLoc { font-size: 13px; opacity: 0.85; }
+.knHomeSpec { font-size: 12px; opacity: 0.72; }
+.knHomePriceRow {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 2px;
+}
+.knHomePrice {
+  font-size: 20px;
+  color: #2563eb;
+}
+.knHomeBookBtn {
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #4f46e5, #2563eb);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.knHomeBookBtn:hover { opacity: 0.94; }
+.knHomeActionRow {
+  display: flex;
+  gap: 8px;
+}
+.knHomeMiniBtn {
+  flex: 1;
+  text-align: center;
+  text-decoration: none;
+  padding: 7px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.knHomeMiniBtn.wa {
+  background: #16a34a;
+  color: #ffffff;
+  border-color: #16a34a;
+}
+.knHomeEmpty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 20px;
+  opacity: 0.75;
+}
+/* KAAMNEAR_HOME_INLINE_PARTNERS_END */

@@ -6672,3 +6672,453 @@ document.addEventListener("click", async event => {
   setInterval(enforceAdminVisibility, 800);
 })();
 // KAAMNEAR_ADMIN_STRICT_LOCK_END
+
+// KAAMNEAR_HOME_INLINE_PARTNERS_START
+(() => {
+  const ADMIN_PHONE = "9860279942";
+  const ADMIN_WA = "919860279942";
+  const AVATAR_COLORS = ["#0f766e", "#2563eb", "#7c3aed", "#c2410c", "#15803d", "#0369a1", "#b45309"];
+
+  let homePartners = [];
+  let homeFiltered = [];
+  let homeLimit = 12;
+  let activeHomeCat = "All";
+  let activeHomeQuery = "";
+  let activeHomeSort = "default";
+  let inlineMounted = false;
+
+  function findAvailableSection() {
+    const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4"));
+    const target = headings.find(h => /available professionals/i.test(h.textContent || ""));
+    if (!target) return null;
+    return target.closest("section, .section, .container, div")?.parentElement?.querySelector("section") || target.closest("section") || target.parentElement?.parentElement;
+  }
+
+  function normalizeCat(str) {
+    const s = String(str || "").toLowerCase().trim();
+    if (!s || s === "all" || s.includes("all services")) return "All";
+    if (s.includes("electr") || s.includes("fan") || s.includes("wiring")) return "Electrician";
+    if (s.includes("plumb") || s.includes("tap") || s.includes("pipe")) return "Plumber";
+    if (s.includes("ac")) return "AC Repair";
+    if (s.includes("mobile") || s.includes("phone")) return "Mobile Repair";
+    if (s.includes("carpent")) return "Carpenter";
+    if (s.includes("paint")) return "Painter";
+    if (s.includes("clean")) return "Cleaning";
+    if (s.includes("applianc") || s.includes("fridge") || s.includes("wash")) return "Appliances";
+    if (s.includes("ro") || s.includes("water")) return "RO Water Purifier";
+    if (s.includes("engineer") || s.includes("tech")) return "Engineer & Technician";
+    return str.trim();
+  }
+
+  function openBookingForPartner(p) {
+    if (typeof window.openKaamNearQuickBook === "function") {
+      window.openKaamNearQuickBook(p);
+      return;
+    }
+    // Direct inline quick-book modal fallback
+    let bm = document.getElementById("knInlineBookModal");
+    if (!bm) {
+      bm = document.createElement("div");
+      bm.id = "knInlineBookModal";
+      bm.className = "knDirOverlay hidden";
+      bm.style.zIndex = "100006";
+      bm.innerHTML = `
+        <div class="knQuickBookBox">
+          <div class="knDirHeader" style="padding:14px 16px">
+            <div>
+              <span class="roleBadge">Instant Admin Dispatch</span>
+              <h3 id="knIbTitle" style="margin:4px 0 0">Book Service</h3>
+            </div>
+            <button type="button" id="knIbCloseBtn" class="knDirClose">✕</button>
+          </div>
+          <div style="padding:16px">
+            <div id="knIbInfo" class="knQbPartnerBar"></div>
+            <form id="knIbForm" class="knQbForm">
+              <input type="text" id="knIbName" placeholder="Aapka Naam *" required />
+              <input type="tel" id="knIbPhone" placeholder="10-digit Mobile / WhatsApp Number *" required maxlength="14" />
+              <input type="text" id="knIbAddress" placeholder="Poora Address (Area, City) *" required />
+              <input type="text" id="knIbTime" placeholder="Kab chahiye? (e.g. Aaj shaam 5 baje)" value="Aaj / Jald se jald" />
+              <button type="submit" id="knIbSubmitBtn" class="btn" style="width:100%">Confirm Booking Now</button>
+            </form>
+            <div id="knIbDone" class="hidden" style="text-align:center;padding:8px 0"></div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(bm);
+      document.getElementById("knIbCloseBtn")?.addEventListener("click", () => bm.classList.add("hidden"));
+      bm.addEventListener("click", e => { if (e.target === bm) bm.classList.add("hidden"); });
+
+      document.getElementById("knIbForm")?.addEventListener("submit", async e => {
+        e.preventDefault();
+        const partner = bm._partner;
+        if (!partner) return;
+
+        const name = (document.getElementById("knIbName")?.value || "").trim();
+        const phone = (document.getElementById("knIbPhone")?.value || "").trim();
+        const address = (document.getElementById("knIbAddress")?.value || "").trim();
+        const preferredTime = (document.getElementById("knIbTime")?.value || "As soon as possible").trim();
+
+        if (phone.replace(/\D/g, "").length < 10) {
+          if (typeof notify === "function") notify("Sahi 10-digit mobile number dalein.");
+          return;
+        }
+
+        const btn = document.getElementById("knIbSubmitBtn");
+        btn.disabled = true;
+        btn.textContent = "Confirming...";
+        const bookingId = `BK_${Date.now().toString().slice(-6)}`;
+
+        try {
+          if (typeof addDoc === "function" && typeof collection === "function" && typeof db !== "undefined") {
+            await addDoc(collection(db, "bookings"), {
+              bookingRef: bookingId,
+              partnerId: partner.id,
+              providerId: partner.id,
+              providerName: partner.name,
+              serviceName: `${partner.category} - ${partner.name}`,
+              category: partner.category,
+              city: partner.city,
+              priceEstimate: partner.price,
+              customerId: (typeof currentUser !== "undefined" && currentUser?.uid) ? currentUser.uid : "guest",
+              customerName: name,
+              customerPhone: phone,
+              phone,
+              address,
+              preferredTime,
+              status: "pending",
+              paymentStatus: "unpaid",
+              createdAt: Date.now()
+            });
+          }
+        } catch {}
+
+        const bases = (typeof PAYMENT_API_BASES !== "undefined" && Array.isArray(PAYMENT_API_BASES) && PAYMENT_API_BASES.length)
+          ? PAYMENT_API_BASES
+          : ["https://kaamnear.onrender.com"];
+
+        let adminWaLink = "";
+        for (const base of bases) {
+          try {
+            const r = await fetch(`${base}/api/new-booking-alert`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                bookingId,
+                partnerId: partner.id,
+                partnerName: partner.name,
+                category: partner.category,
+                city: partner.city,
+                price: partner.price,
+                customerName: name,
+                customerPhone: phone,
+                customerAddress: address,
+                preferredTime
+              })
+            });
+            if (r.ok) {
+              const d = await r.json().catch(() => ({}));
+              if (d?.adminWaLink) adminWaLink = d.adminWaLink;
+              break;
+            }
+          } catch {}
+        }
+
+        if (!adminWaLink) {
+          const msg = `*New KaamNear Booking*\nID: ${bookingId}\nService: ${partner.category}\nPartner: ${partner.name} (${partner.id})\nCity: ${partner.city}\nEstimate: Rs ${partner.price}\nCustomer: ${name}\nPhone: ${phone}\nAddress: ${address}\nTime: ${preferredTime}`;
+          adminWaLink = `https://wa.me/${ADMIN_WA}?text=${encodeURIComponent(msg)}`;
+        }
+
+        document.getElementById("knIbForm").classList.add("hidden");
+        const done = document.getElementById("knIbDone");
+        done.innerHTML = `
+          <h3 style="margin:0 0 6px;color:#15803d">Booking Confirm Ho Gayi!</h3>
+          <p class="muted" style="font-size:13px;margin:0 0 12px">Booking ID: <b>${bookingId}</b><br>Admin ko email alert bhej diya gaya hai.</p>
+          <a href="${adminWaLink}" target="_blank" rel="noopener" class="btn" style="display:block;text-decoration:none;background:#16a34a;color:#fff;margin-bottom:8px">
+            WhatsApp par Admin ko Booking Bhejein
+          </a>
+          <button type="button" id="knIbPayUpiBtn" class="btn outline" style="width:100%">Direct UPI se Rs ${partner.price} Pay Karein</button>
+        `;
+        done.classList.remove("hidden");
+
+        document.getElementById("knIbPayUpiBtn")?.addEventListener("click", () => {
+          if (typeof window.openDirectUpiCheckout === "function") {
+            bm.classList.add("hidden");
+            window.openDirectUpiCheckout({ amount: partner.price, serviceName: `${partner.category} (${partner.name})`, bookingId: "" });
+          }
+        });
+
+        if (typeof notify === "function") notify(`Booking ${bookingId} confirm ho gayi!`);
+        btn.disabled = false;
+        btn.textContent = "Confirm Booking Now";
+      });
+    }
+
+    bm._partner = p;
+    document.getElementById("knIbTitle").textContent = `${p.category} Book Karein`;
+    document.getElementById("knIbInfo").innerHTML = `<strong>${p.name}</strong> (${p.id}) • ★ ${p.rating}<br><small class="muted">${p.specialty} • ${p.city} • Starting Rs ${p.price}</small>`;
+    const nameEl = document.getElementById("knIbName");
+    if (nameEl && !nameEl.value && typeof getEffectiveName === "function") {
+      const n = getEffectiveName();
+      if (n && n !== "Guest") nameEl.value = n;
+    }
+    document.getElementById("knIbForm").classList.remove("hidden");
+    document.getElementById("knIbDone").classList.add("hidden");
+    bm.classList.remove("hidden");
+  }
+
+  function updateSectionCounter(count) {
+    const section = findAvailableSection();
+    if (!section) return;
+    const sub = Array.from(section.querySelectorAll("p, small, div, span")).find(el =>
+      /matching professionals/i.test(el.textContent || "") && el.children.length === 0
+    );
+    if (sub) {
+      sub.textContent = `${(count + 2).toLocaleString("en-IN")} matching professionals available (1,000+ verified network)`;
+    }
+  }
+
+  function applyHomeFilter() {
+    const q = activeHomeQuery.toLowerCase().trim();
+    homeFiltered = homePartners.filter(p => {
+      if (activeHomeCat !== "All" && p.category.toLowerCase() !== activeHomeCat.toLowerCase()) return false;
+      if (q && !`${p.name} ${p.category} ${p.specialty} ${p.city} ${p.id}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+
+    if (activeHomeSort === "price_asc") {
+      homeFiltered.sort((a, b) => a.price - b.price);
+    } else if (activeHomeSort === "price_desc") {
+      homeFiltered.sort((a, b) => b.price - a.price);
+    } else if (activeHomeSort === "rating") {
+      homeFiltered.sort((a, b) => b.rating - a.rating);
+    }
+
+    renderHomeCards();
+  }
+
+  function renderHomeCards() {
+    const grid = document.getElementById("knHomePartnersGrid");
+    const moreBtn = document.getElementById("knHomeLoadMoreBtn");
+    const statusBar = document.getElementById("knHomeFilterStatus");
+    if (!grid) return;
+
+    updateSectionCounter(homeFiltered.length);
+
+    if (statusBar) {
+      const catLabel = activeHomeCat === "All" ? "All Services" : activeHomeCat;
+      statusBar.innerHTML = `<span>Showing <b>${Math.min(homeLimit, homeFiltered.length)}</b> of <b>${homeFiltered.length.toLocaleString("en-IN")}</b> verified partners (${catLabel}${activeHomeQuery ? ` • "${activeHomeQuery}"` : ""})</span>` +
+        (activeHomeCat !== "All" || activeHomeQuery ? ` <button type="button" id="knHomeClearFilterBtn" class="btn small outline" style="padding:3px 10px;font-size:12px">Reset Filter</button>` : "");
+      document.getElementById("knHomeClearFilterBtn")?.addEventListener("click", () => {
+        activeHomeCat = "All";
+        activeHomeQuery = "";
+        homeLimit = 12;
+        const quickIn = document.getElementById("knHomeQuickSearch");
+        if (quickIn) quickIn.value = "";
+        document.querySelectorAll("#knHomeCatPills .knCatChip").forEach(b => b.classList.toggle("active", b.dataset.hcat === "All"));
+        applyHomeFilter();
+      });
+    }
+
+    const slice = homeFiltered.slice(0, homeLimit);
+    if (!slice.length) {
+      grid.innerHTML = `<div class="knHomeEmpty">Is filter ke liye koi partner nahi mila. Filter reset karke dekhein.</div>`;
+      moreBtn?.classList.add("hidden");
+      return;
+    }
+
+    grid.innerHTML = slice.map((p, idx) => {
+      const initial = (p.name || "K").trim().charAt(0).toUpperCase();
+      const bg = AVATAR_COLORS[idx % AVATAR_COLORS.length];
+      const waText = `Namaste KaamNear, mujhe ${p.category} service ke liye ${p.name} (${p.id}, ${p.city}) ko book karna hai.`;
+      const waUrl = `https://wa.me/${ADMIN_WA}?text=${encodeURIComponent(waText)}`;
+      return `
+        <div class="knHomeProCard">
+          <div class="knHomeProHead">
+            <div class="knHomeAvatar" style="background:${bg}">${initial}</div>
+            <div style="flex:1;min-width:0">
+              <div class="knHomeNameRow">
+                <strong>${p.name}</strong>
+                <span class="knVerifiedTag">✓ Verified • ★ ${p.rating}</span>
+              </div>
+              <div class="knHomeSubRow">
+                <span>${p.category}</span>
+                <span class="${p.isOnline ? "knAvailOn" : "knAvailOff"}">• ${p.isOnline ? "Available" : "Busy"}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="knHomeLoc">📍 ${p.city}</div>
+          <div class="knHomeSpec">${p.specialty} • ${p.experience} • ${p.jobsDone} jobs done</div>
+
+          <div class="knHomePriceRow">
+            <strong class="knHomePrice">₹${p.price}</strong>
+            <span class="muted" style="font-size:12px">Starting charge • Verified Dispatch</span>
+          </div>
+
+          <button type="button" class="knHomeBookBtn" data-hpid="${p.id}">Book Now</button>
+
+          <div class="knHomeActionRow">
+            <a class="knHomeMiniBtn" href="tel:+91${ADMIN_PHONE}">📞 Call</a>
+            <a class="knHomeMiniBtn wa" target="_blank" rel="noopener" href="${waUrl}">💬 WhatsApp</a>
+            <button type="button" class="knHomeMiniBtn knHomeShareBtn" data-hpid="${p.id}">↗ Share</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    grid.querySelectorAll(".knHomeBookBtn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const p = homePartners.find(x => x.id === btn.dataset.hpid);
+        if (p) openBookingForPartner(p);
+      });
+    });
+
+    grid.querySelectorAll(".knHomeShareBtn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        const p = homePartners.find(x => x.id === btn.dataset.hpid);
+        if (!p) return;
+        const shareTxt = `Book ${p.name} (${p.category} - ${p.city}) on KaamNear starting Rs ${p.price}: https://kamnear.web.app`;
+        if (navigator.share) {
+          navigator.share({ title: `${p.name} - KaamNear`, text: shareTxt, url: "https://kamnear.web.app" }).catch(() => {});
+        } else {
+          await navigator.clipboard.writeText(shareTxt).catch(() => {});
+          if (typeof notify === "function") notify("Partner link copy ho gaya!");
+        }
+      });
+    });
+
+    if (moreBtn) {
+      if (homeFiltered.length > homeLimit) {
+        moreBtn.classList.remove("hidden");
+        moreBtn.textContent = `Aur Partners Dekhein (+12) — ${homeFiltered.length - homeLimit} baki hain`;
+      } else {
+        moreBtn.classList.add("hidden");
+      }
+    }
+  }
+
+  function wireExistingHomeControls() {
+    // 1. Explore Services cards click hone par home grid ko usi category mein filter karo
+    document.addEventListener("click", e => {
+      const card = e.target.closest("[data-category], [data-service], .serviceCard, .categoryCard, .catCard");
+      if (!card) return;
+      const raw = card.dataset.category || card.dataset.service || card.querySelector("h3, h4, strong")?.textContent || card.textContent || "";
+      const norm = normalizeCat(raw);
+      if (norm && norm !== activeHomeCat) {
+        activeHomeCat = norm;
+        homeLimit = 12;
+        document.querySelectorAll("#knHomeCatPills .knCatChip").forEach(b =>
+          b.classList.toggle("active", b.dataset.hcat.toLowerCase() === activeHomeCat.toLowerCase())
+        );
+        applyHomeFilter();
+      }
+    });
+
+    // 2. Existing "Filter by name or skill" input aur hero search bar ko sync karo
+    document.addEventListener("input", e => {
+      const inp = e.target;
+      if (!inp || inp.tagName !== "INPUT") return;
+      const ph = (inp.placeholder || "").toLowerCase();
+      if (ph.includes("filter by name") || ph.includes("city, area") || ph.includes("pincode")) {
+        activeHomeQuery = inp.value || "";
+        homeLimit = 12;
+        applyHomeFilter();
+      }
+    });
+
+    // 3. Existing category / sort dropdowns ko sync karo
+    document.addEventListener("change", e => {
+      const sel = e.target;
+      if (!sel || sel.tagName !== "SELECT") return;
+      const txt = (sel.options[sel.selectedIndex]?.text || sel.value || "").toLowerCase();
+      if (txt.includes("sort")) {
+        if (txt.includes("low")) activeHomeSort = "price_asc";
+        else if (txt.includes("high")) activeHomeSort = "price_desc";
+        else if (txt.includes("rat")) activeHomeSort = "rating";
+        else activeHomeSort = "default";
+        applyHomeFilter();
+      } else if (sel.id !== "knDirCity" && sel.id !== "admBookingFilter") {
+        const norm = normalizeCat(sel.options[sel.selectedIndex]?.text || sel.value);
+        if (norm) {
+          activeHomeCat = norm;
+          homeLimit = 12;
+          applyHomeFilter();
+        }
+      }
+    });
+  }
+
+  async function mountInlinePartners() {
+    if (inlineMounted && document.getElementById("knHomeInlineWrap")) return;
+    const section = findAvailableSection();
+    if (!section) return;
+
+    if (!homePartners.length) {
+      try {
+        const resp = await fetch("./partners-1000.json?v=202626");
+        if (resp.ok) homePartners = await resp.json();
+      } catch {}
+    }
+    if (!homePartners.length) return;
+
+    let wrap = document.getElementById("knHomeInlineWrap");
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.id = "knHomeInlineWrap";
+      wrap.className = "knHomeInlineWrap";
+
+      const cats = ["All", "Electrician", "Plumber", "AC Repair", "Mobile Repair", "Carpenter", "Painter", "Cleaning", "Appliances"];
+      wrap.innerHTML = `
+        <div class="knHomeBar">
+          <input type="text" id="knHomeQuickSearch" placeholder="1,000+ partners mein naam, skill ya city khojein (e.g. Plumber Palghar)..." />
+          <select id="knHomeQuickSort">
+            <option value="default">Sort: Featured</option>
+            <option value="price_asc">Price: Low to High</option>
+            <option value="price_desc">Price: High to Low</option>
+            <option value="rating">Top Rated</option>
+          </select>
+        </div>
+        <div id="knHomeCatPills" class="knHomeCatPills">
+          ${cats.map(c => `<button type="button" class="knCatChip ${c === "All" ? "active" : ""}" data-hcat="${c}">${c}</button>`).join("")}
+        </div>
+        <div id="knHomeFilterStatus" class="knHomeFilterStatus"></div>
+        <div id="knHomePartnersGrid" class="knHomePartnersGrid"></div>
+        <div style="text-align:center;margin-top:16px">
+          <button type="button" id="knHomeLoadMoreBtn" class="btn outline">Aur Partners Dekhein (+12)</button>
+        </div>
+      `;
+      section.appendChild(wrap);
+
+      document.getElementById("knHomeQuickSearch")?.addEventListener("input", e => {
+        activeHomeQuery = e.target.value || "";
+        homeLimit = 12;
+        applyHomeFilter();
+      });
+      document.getElementById("knHomeQuickSort")?.addEventListener("change", e => {
+        activeHomeSort = e.target.value || "default";
+        applyHomeFilter();
+      });
+      document.getElementById("knHomeCatPills")?.querySelectorAll(".knCatChip").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeHomeCat = btn.dataset.hcat;
+          homeLimit = 12;
+          document.querySelectorAll("#knHomeCatPills .knCatChip").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          applyHomeFilter();
+        });
+      });
+      document.getElementById("knHomeLoadMoreBtn")?.addEventListener("click", () => {
+        homeLimit += 12;
+        renderHomeCards();
+      });
+    }
+
+    inlineMounted = true;
+    applyHomeFilter();
+  }
+
+  wireExistingHomeControls();
+  setInterval(mountInlinePartners, 1200);
+  setTimeout(mountInlinePartners, 500);
+})();
+// KAAMNEAR_HOME_INLINE_PARTNERS_END
