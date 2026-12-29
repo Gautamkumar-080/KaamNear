@@ -19,6 +19,7 @@ import {
   setDoc,
   addDoc,
   updateDoc,
+  increment,
   query,
   where,
   orderBy,
@@ -40,14 +41,15 @@ const firebaseConfig = {
   measurementId: "G-S77BLB13SN"
 };
 
-// Public Razorpay Key ID (Secret Key ONLY stays on payment-server/.env)
 const RAZORPAY_KEY_ID = "rzp_live_UHMSkG3FpvDbsN";
 
-// Local backend on localhost, Render backend when live
-const PAYMENT_API_BASE =
+const PAYMENT_API_BASES = (
   location.hostname === "localhost" || location.hostname === "127.0.0.1"
-    ? "http://localhost:5000"
-    : "https://api-bot-o1by.onrender.com";
+)
+  ? [location.origin, "http://localhost:5000"]
+  : location.hostname.endsWith(".onrender.com")
+    ? [location.origin]
+    : ["https://kaamnear.onrender.com", "https://api-bot-o1by.onrender.com"];
 
 const ready = Object.values(firebaseConfig).every(
   value => value && !String(value).startsWith("YOUR_")
@@ -60,6 +62,7 @@ let isAdmin = false;
 let registerMode = false;
 let selectedProvider = null;
 let searchResults = [];
+let bookingsCache = {};
 let currentPage = "home";
 let nextPage = "home";
 
@@ -73,6 +76,17 @@ function escapeHTML(value) {
     '"': "&quot;",
     "'": "&#39;"
   })[char]);
+}
+
+function cleanIndianPhone(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : "";
+}
+
+function getAvgRating(provider) {
+  const count = Number(provider.ratingCount || 0);
+  const sum = Number(provider.ratingSum || 0);
+  return count > 0 ? sum / count : 0;
 }
 
 function notify(message) {
@@ -171,27 +185,31 @@ async function payWithRazorpay({
   }
 
   let orderData = null;
+  let activeBase = "";
 
-  // Try creating verified order via backend server
-  try {
-    const res = await fetch(`${PAYMENT_API_BASE}/api/create-order`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        amount: amountNum,
-        currency: "INR",
-        notes: {
-          service: String(service || ""),
-          providerName: String(providerName || "")
-        }
-      })
-    });
+  for (const base of PAYMENT_API_BASES) {
+    try {
+      const res = await fetch(`${base}/api/create-order`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amount: amountNum,
+          currency: "INR",
+          notes: {
+            service: String(service || ""),
+            providerName: String(providerName || "")
+          }
+        })
+      });
 
-    if (res.ok) {
-      orderData = await res.json();
+      if (res.ok) {
+        orderData = await res.json();
+        activeBase = base;
+        break;
+      }
+    } catch (err) {
+      console.warn(`Payment API (${base}) unreachable:`, err);
     }
-  } catch (err) {
-    console.warn("Payment backend unreachable, using direct Razorpay checkout:", err);
   }
 
   return new Promise((resolve, reject) => {
@@ -213,8 +231,8 @@ async function payWithRazorpay({
         try {
           let verified = false;
 
-          if (orderData?.orderId && response.razorpay_signature) {
-            const verifyRes = await fetch(`${PAYMENT_API_BASE}/api/verify-payment`, {
+          if (orderData?.orderId && response.razorpay_signature && activeBase) {
+            const verifyRes = await fetch(`${activeBase}/api/verify-payment`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -259,7 +277,56 @@ async function payWithRazorpay({
 }
 
 // ==================================
-// 3. INITIALIZE FIREBASE
+// 3. PRINTABLE PAYMENT RECEIPT
+// ==================================
+
+function printReceipt(job) {
+  const win = window.open("", "_blank", "width=620,height=720");
+  if (!win) {
+    notify("Popup blocked. Receipt ke liye popup allow karo.");
+    return;
+  }
+
+  win.document.write(`
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <title>KaamNear Receipt - ${escapeHTML(job.id)}</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 30px; color: #0f172a; }
+        .box { border: 1px solid #cbd5e1; border-radius: 12px; padding: 24px; max-width: 520px; margin: auto; }
+        h1 { margin: 0 0 4px; color: #2563eb; }
+        .muted { color: #64748b; font-size: 13px; margin: 0 0 18px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+        td { padding: 8px 0; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+        td:last-child { text-align: right; font-weight: bold; }
+        .total td { font-size: 18px; color: #166534; border-bottom: 0; padding-top: 14px; }
+      </style>
+    </head>
+    <body>
+      <div class="box">
+        <h1>KaamNear</h1>
+        <p class="muted">Official Online Service Payment Receipt</p>
+        <table>
+          <tr><td>Booking ID</td><td>${escapeHTML(job.id)}</td></tr>
+          <tr><td>Service</td><td>${escapeHTML(job.service)}</td></tr>
+          <tr><td>Provider</td><td>${escapeHTML(job.providerName)}</td></tr>
+          <tr><td>Customer</td><td>${escapeHTML(job.customerName)}</td></tr>
+          <tr><td>Service Date</td><td>${escapeHTML(job.date)}</td></tr>
+          <tr><td>Payment Status</td><td>PAID</td></tr>
+          <tr><td>Transaction ID</td><td>${escapeHTML(job.paymentId || "N/A")}</td></tr>
+          <tr class="total"><td>Total Paid</td><td>₹${escapeHTML(job.priceEstimate || 0)}</td></tr>
+        </table>
+      </div>
+      <script>window.onload = () => window.print();</script>
+    </body>
+    </html>
+  `);
+  win.document.close();
+}
+
+// ==================================
+// 4. INITIALIZE FIREBASE
 // ==================================
 
 if (ready) {
@@ -301,7 +368,7 @@ if (ready) {
 }
 
 // ==================================
-// 4. NAVIGATION
+// 5. NAVIGATION & AUTH
 // ==================================
 
 document.querySelectorAll("[data-page]").forEach(button => {
@@ -328,10 +395,6 @@ $("logoutBtn").addEventListener("click", async () => {
     handleError(error);
   }
 });
-
-// ==================================
-// 5. LOGIN AND REGISTRATION
-// ==================================
 
 function setAuthMode(createAccount) {
   registerMode = createAccount;
@@ -393,12 +456,16 @@ $("authForm").addEventListener("submit", async event => {
 });
 
 // ==================================
-// 6. ALL INDIA PROVIDER SEARCH
+// 6. ALL INDIA PROVIDER SEARCH & SORT
 // ==================================
 
 $("searchForm").addEventListener("submit", event => {
   event.preventDefault();
   searchProviders();
+});
+
+$("sortProviders").addEventListener("change", () => {
+  renderProviders();
 });
 
 document.querySelectorAll("[data-service]").forEach(button => {
@@ -453,10 +520,21 @@ async function searchProviders() {
 }
 
 function renderProviders() {
-  $("searchInfo").textContent =
-    `${searchResults.length} matching professionals shown (maximum 30).`;
+  const sortMode = $("sortProviders")?.value || "default";
+  const sorted = [...searchResults];
 
-  if (!searchResults.length) {
+  if (sortMode === "priceAsc") {
+    sorted.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+  } else if (sortMode === "priceDesc") {
+    sorted.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+  } else if (sortMode === "ratingDesc") {
+    sorted.sort((a, b) => getAvgRating(b) - getAvgRating(a));
+  }
+
+  $("searchInfo").textContent =
+    `${sorted.length} matching professionals shown (maximum 30).`;
+
+  if (!sorted.length) {
     $("providerGrid").innerHTML = `
       <div class="card">
         <h3>No verified provider found</h3>
@@ -465,21 +543,43 @@ function renderProviders() {
     return;
   }
 
-  $("providerGrid").innerHTML = searchResults.map(p => `
-    <article class="card">
-      <h3>${escapeHTML(p.name)}</h3>
-      <p class="muted">${escapeHTML(p.category)}</p>
-      <p>📍 ${escapeHTML(p.city)}, ${escapeHTML(p.state)}</p>
-      <p>PIN: ${escapeHTML(p.pincode)}</p>
-      <p>${escapeHTML(p.description)}</p>
-      <p class="price">From ₹${escapeHTML(p.price)}</p>
-      <p class="muted">💳 Online Payment &amp; UPI Available</p>
+  $("providerGrid").innerHTML = sorted.map(p => {
+    const phone10 = cleanIndianPhone(p.phone);
+    const avg = getAvgRating(p);
+    const ratingText = avg > 0
+      ? `⭐ ${avg.toFixed(1)} (${p.ratingCount} reviews)`
+      : "🆕 Verified Partner";
 
-      <button class="btn full" data-book="${escapeHTML(p.id)}">
-        Book Now
-      </button>
-    </article>
-  `).join("");
+    const waMsg = encodeURIComponent(
+      `Namaste ${p.name}, mujhe KaamNear par ${p.category} service chahiye.`
+    );
+
+    const contactRow = phone10 ? `
+      <div class="cardActions">
+        <a class="btn small outline linkBtn" href="tel:+91${phone10}">📞 Call</a>
+        <a class="btn small whatsappBtn linkBtn" target="_blank" rel="noopener"
+           href="https://wa.me/91${phone10}?text=${waMsg}">💬 WhatsApp</a>
+      </div>` : "";
+
+    return `
+      <article class="card">
+        <div class="cardTop">
+          <h3>${escapeHTML(p.name)}</h3>
+          <span class="ratingPill">${ratingText}</span>
+        </div>
+        <p class="muted">${escapeHTML(p.category)}</p>
+        <p>📍 ${escapeHTML(p.city)}, ${escapeHTML(p.state)} (${escapeHTML(p.pincode)})</p>
+        <p>${escapeHTML(p.description)}</p>
+        <p class="price">From ₹${escapeHTML(p.price)}</p>
+        <p class="muted">💳 Online Payment &amp; UPI Available</p>
+
+        <button class="btn full" data-book="${escapeHTML(p.id)}">
+          Book Now
+        </button>
+        ${contactRow}
+      </article>
+    `;
+  }).join("");
 }
 
 // ==================================
@@ -510,6 +610,8 @@ $("providerForm").addEventListener("submit", async event => {
     upiId: String(form.get("upiId") || "").trim(),
     price: Number(form.get("price")),
     description: String(form.get("description")).trim(),
+    ratingSum: 0,
+    ratingCount: 0,
     status: "pending",
     createdAt: serverTimestamp()
   };
@@ -582,6 +684,8 @@ async function loadProviderJobs() {
     id: item.id,
     ...item.data()
   }));
+
+  jobs.forEach(j => { bookingsCache[j.id] = j; });
 
   $("providerJobs").innerHTML = jobs.length
     ? jobs.map(job => bookingCard(job, true)).join("")
@@ -676,6 +780,7 @@ $("bookingForm").addEventListener("submit", async event => {
       note: String(form.get("note")).trim(),
       providerId: selectedProvider.id,
       providerName: selectedProvider.name,
+      providerPhone: selectedProvider.phone || "",
       providerUpiId: selectedProvider.upiId || "",
       service: selectedProvider.category,
       priceEstimate,
@@ -731,7 +836,6 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
         data-next-status="cancelled">Cancel</button>`;
   }
 
-  // Customer online payment actions on unpaid bookings
   if (!forProvider && !forAdmin && payStatus !== "paid" && job.status !== "cancelled" && amount > 0) {
     actions += `
       <button class="btn small"
@@ -747,6 +851,42 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
 
       actions += `
         <a class="btn small outline linkBtn" href="${upiHref}">Direct UPI Pay</a>`;
+    }
+  }
+
+  if (payStatus === "paid") {
+    actions += `
+      <button class="btn small outline"
+        data-receipt="${escapeHTML(job.id)}">🧾 Receipt</button>`;
+  }
+
+  const contactPhone = cleanIndianPhone(forProvider ? job.phone : job.providerPhone);
+  if (contactPhone) {
+    const waText = encodeURIComponent(
+      `KaamNear Booking (${job.service}) - Date: ${job.date}`
+    );
+    actions += `
+      <a class="btn small whatsappBtn linkBtn" target="_blank" rel="noopener"
+         href="https://wa.me/91${contactPhone}?text=${waText}">💬 WhatsApp</a>`;
+  }
+
+  // Star rating box for customer after job completed
+  let ratingBox = "";
+  if (!forProvider && !forAdmin && job.status === "completed") {
+    if (job.rating) {
+      ratingBox = `<p class="muted">Your Rating: ${"⭐".repeat(Number(job.rating))}</p>`;
+    } else {
+      ratingBox = `
+        <div class="rateBox">
+          <select id="rate-${escapeHTML(job.id)}" class="rateSelect">
+            <option value="5">⭐⭐⭐⭐⭐ (5 - Excellent)</option>
+            <option value="4">⭐⭐⭐⭐ (4 - Good)</option>
+            <option value="3">⭐⭐⭐ (3 - Average)</option>
+            <option value="2">⭐⭐ (2 - Poor)</option>
+            <option value="1">⭐ (1 - Bad)</option>
+          </select>
+          <button class="btn small" data-submit-rating="${escapeHTML(job.id)}">Rate</button>
+        </div>`;
     }
   }
 
@@ -769,6 +909,7 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
       ${job.paymentId ? `<p class="muted">Txn ID: ${escapeHTML(job.paymentId)}</p>` : ""}
       ${job.providerUpiId && (forAdmin || !forProvider) ? `<p class="muted">Partner UPI: ${escapeHTML(job.providerUpiId)}</p>` : ""}
       <p><strong>Status: ${status}</strong></p>
+      ${ratingBox}
       <div class="cardActions">${actions}</div>
     </article>`;
 }
@@ -793,6 +934,8 @@ async function loadMyBookings() {
     bookings.sort((a, b) =>
       (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)
     );
+
+    bookings.forEach(j => { bookingsCache[j.id] = j; });
 
     $("myBookings").innerHTML = bookings.length
       ? bookings.map(job => bookingCard(job)).join("")
@@ -836,14 +979,29 @@ async function loadAdminDashboard() {
       ...item.data()
     }));
 
+    bookings.forEach(j => { bookingsCache[j.id] = j; });
+
+    const paidBookings = bookings.filter(b => b.paymentStatus === "paid");
+    const totalRevenue = paidBookings.reduce(
+      (sum, b) => sum + Number(b.priceEstimate || 0), 0
+    );
+
     $("adminStats").innerHTML = `
       <div class="stat">
         <strong>${providers.length}</strong>
-        Pending Approvals (up to 100)
+        Pending Approvals
       </div>
       <div class="stat">
         <strong>${bookings.length}</strong>
-        Recent Bookings (up to 100)
+        Recent Bookings
+      </div>
+      <div class="stat">
+        <strong>${paidBookings.length}</strong>
+        Paid Orders
+      </div>
+      <div class="stat">
+        <strong>₹${totalRevenue.toLocaleString("en-IN")}</strong>
+        Online Revenue
       </div>`;
 
     $("pendingProviders").innerHTML = providers.length
@@ -880,19 +1038,60 @@ async function loadAdminDashboard() {
 }
 
 // ==================================
-// 10. ADMIN APPROVALS & JOB/PAY ACTIONS
+// 10. GLOBAL CLICK HANDLERS
 // ==================================
 
 document.addEventListener("click", async event => {
   const bookButton = event.target.closest("[data-book]");
-
   if (bookButton) {
     openBooking(bookButton.dataset.book);
     return;
   }
 
-  const payButton = event.target.closest("[data-pay-booking]");
+  const receiptButton = event.target.closest("[data-receipt]");
+  if (receiptButton) {
+    const job = bookingsCache[receiptButton.dataset.receipt];
+    if (job) printReceipt(job);
+    return;
+  }
 
+  const rateButton = event.target.closest("[data-submit-rating]");
+  if (rateButton) {
+    if (!currentUser) return;
+    const bookingId = rateButton.dataset.submitRating;
+    const ratingVal = Number($(`rate-${bookingId}`)?.value || 5);
+    const job = bookingsCache[bookingId];
+    if (!job) return;
+
+    rateButton.disabled = true;
+    try {
+      await updateDoc(doc(db, "bookings", bookingId), {
+        rating: ratingVal,
+        ratedAt: serverTimestamp()
+      });
+
+      if (job.providerId) {
+        try {
+          await updateDoc(doc(db, "providers", job.providerId), {
+            ratingSum: increment(ratingVal),
+            ratingCount: increment(1)
+          });
+        } catch (err) {
+          console.warn("Provider rating aggregate update skipped:", err);
+        }
+      }
+
+      notify("Thank you for rating!");
+      await loadMyBookings();
+    } catch (error) {
+      handleError(error);
+    } finally {
+      rateButton.disabled = false;
+    }
+    return;
+  }
+
+  const payButton = event.target.closest("[data-pay-booking]");
   if (payButton) {
     if (!currentUser) {
       notify("Please login first.");
@@ -942,7 +1141,6 @@ document.addEventListener("click", async event => {
   }
 
   const approvalButton = event.target.closest("[data-provider-action]");
-
   if (approvalButton) {
     if (!currentUser || !isAdmin) {
       notify("Admin access required.");
@@ -968,12 +1166,10 @@ document.addEventListener("click", async event => {
     } finally {
       approvalButton.disabled = false;
     }
-
     return;
   }
 
   const jobButton = event.target.closest("[data-booking-action]");
-
   if (jobButton) {
     if (!currentUser) return;
 

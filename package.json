@@ -1,5 +1,16 @@
 {
+  "name": "kaamnear",
+  "version": "1.1.0",
+  "license": "MIT",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
   "dependencies": {
-    "firebase": "^13.4.0"
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "firebase": "^13.4.0",
+    "razorpay": "^2.9.6"
   }
 }
