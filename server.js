@@ -118,9 +118,18 @@ app.post("/api/notify-admin-provider", async (req, res) => {
     if (nodemailer && process.env.SMTP_USER && process.env.SMTP_PASS && adminEmail) {
       try {
         const transporter = nodemailer.createTransport({
-          service: "gmail",
-          auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-        });
+  host: "smtp.gmail.com",
+  port: 465,
+  secure: true,
+  family: 4,
+  connectionTimeout: 10000,
+  greetingTimeout: 10000,
+  socketTimeout: 15000,
+  auth: {
+    user: process.env.SMTP_USER,
+    pass: process.env.SMTP_PASS
+  }
+});
         await transporter.sendMail({
           from: `"KaamNear Alerts" <${process.env.SMTP_USER}>`,
           to: adminEmail,
