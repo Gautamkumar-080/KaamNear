@@ -7230,3 +7230,447 @@ document.addEventListener("click", async event => {
   init();
 })();
 // KAAMNEAR_HOME_INLINE_PARTNERS_END
+
+// KAAMNEAR_LIVE_PARTNER_LEADS_START
+(() => {
+  let myPartnerProfile = null;
+  let allOpenLeads = [];
+  let myClaimedLeads = [];
+  let seenLeadIds = new Set();
+  let soundEnabled = localStorage.getItem("kn_lead_sound") !== "off";
+  let lastProfileFetch = 0;
+
+  function normCat(str) {
+    const s = String(str || "").toLowerCase().trim();
+    if (!s || s === "all" || s.includes("general")) return "general";
+    if (s.includes("electr") || s.includes("fan") || s.includes("wiring")) return "electrician";
+    if (s.includes("plumb") || s.includes("tap") || s.includes("pipe")) return "plumber";
+    if (s.includes("ac")) return "ac repair";
+    if (s.includes("mobile") || s.includes("phone")) return "mobile repair";
+    if (s.includes("carpent")) return "carpenter";
+    if (s.includes("paint")) return "painter";
+    if (s.includes("clean")) return "cleaning";
+    if (s.includes("applianc") || s.includes("fridge") || s.includes("wash")) return "appliances";
+    if (s.includes("ro") || s.includes("water")) return "ro water purifier";
+    if (s.includes("engineer") || s.includes("tech")) return "engineer & technician";
+    return s;
+  }
+
+  function maskPhone(ph) {
+    const d = String(ph || "").replace(/\D/g, "").slice(-10);
+    if (d.length < 10) return "••••••••••";
+    return `${d.slice(0, 4)}••••${d.slice(-2)}`;
+  }
+
+  function playLeadChime() {
+    if (!soundEnabled) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const notes = [880, 1174.66, 1318.51];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.14, ctx.currentTime + i * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.12 + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.12);
+        osc.stop(ctx.currentTime + i * 0.12 + 0.26);
+      });
+    } catch {}
+  }
+
+  function pushBrowserNotification(lead) {
+    try {
+      if (!("Notification" in window) || Notification.permission !== "granted") return;
+      new Notification(`🔔 नई ${lead.category} कॉलबैक लीड!`, {
+        body: `एरिया: ${lead.city || "Local"} • तुरंत Accept करें और कस्टमर को कॉल करें।`
+      });
+    } catch {}
+  }
+
+  // 1. Callback फॉर्म में एरिया/शहर का बॉक्स जोड़ें और हर कॉलबैक को Firestore (callback_leads) में सेव करें
+  function upgradeCallbackForm() {
+    const form = document.getElementById("knCallbackForm");
+    if (!form || form.dataset.knLeadBroadcastWired) return;
+    form.dataset.knLeadBroadcastWired = "1";
+
+    const submitBtn = document.getElementById("knCbSubmit");
+    if (submitBtn && !document.getElementById("knCbCity")) {
+      const cityInput = document.createElement("input");
+      cityInput.type = "text";
+      cityInput.id = "knCbCity";
+      cityInput.placeholder = "आपका शहर / एरिया (जैसे: Palghar, Boisar)";
+      submitBtn.insertAdjacentElement("beforebegin", cityInput);
+    }
+
+    form.addEventListener("submit", async () => {
+      const phone = (document.getElementById("knCbPhone")?.value || "").replace(/\D/g, "").slice(-10);
+      const service = document.getElementById("knCbService")?.value || "General Enquiry";
+      const city = (document.getElementById("knCbCity")?.value || "Local Area").trim();
+      if (phone.length !== 10) return;
+
+      const leadId = `CB_${Date.now().toString().slice(-6)}`;
+      try {
+        if (typeof addDoc === "function" && typeof collection === "function" && typeof db !== "undefined") {
+          await addDoc(collection(db, "callback_leads"), {
+            leadId,
+            category: service,
+            categoryKey: normCat(service),
+            customerPhone: phone,
+            city: city || "Local Area",
+            status: "open",
+            claimedByUid: "",
+            claimedByName: "",
+            createdAt: Date.now()
+          });
+        }
+      } catch {}
+
+      const cityEl = document.getElementById("knCbCity");
+      if (cityEl) cityEl.value = "";
+    }, true);
+  }
+
+  // 2. लॉगिन किए हुए पार्टनर की कैटेगरी पहचानें
+  async function resolveCurrentPartner() {
+    const user = (typeof currentUser !== "undefined" && currentUser) ? currentUser : window.currentUser;
+    if (!user?.uid) {
+      myPartnerProfile = null;
+      return null;
+    }
+
+    const now = Date.now();
+    if (myPartnerProfile && myPartnerProfile.uid === user.uid && now - lastProfileFetch < 25000) {
+      return myPartnerProfile;
+    }
+    lastProfileFetch = now;
+
+    // अगर पहले से partnerProfile वेरिएबल मौजूद हो
+    if (typeof partnerProfile !== "undefined" && partnerProfile && partnerProfile.category) {
+      myPartnerProfile = {
+        uid: user.uid,
+        name: partnerProfile.name || user.displayName || "Partner",
+        category: partnerProfile.category,
+        categoryKey: normCat(partnerProfile.category),
+        city: partnerProfile.city || ""
+      };
+      return myPartnerProfile;
+    }
+
+    // Firestore providers से पार्टनर की कैटेगरी निकालें
+    try {
+      if (typeof getDocs === "function" && typeof collection === "function" && typeof db !== "undefined") {
+        const snap = await getDocs(collection(db, "providers"));
+        const emailLower = String(user.email || "").toLowerCase().trim();
+        const foundDoc = snap.docs.find(d => {
+          const data = d.data() || {};
+          return (
+            d.id === user.uid ||
+            data.uid === user.uid ||
+            data.userId === user.uid ||
+            (emailLower && String(data.email || "").toLowerCase().trim() === emailLower)
+          );
+        });
+        if (foundDoc) {
+          const data = foundDoc.data() || {};
+          myPartnerProfile = {
+            uid: user.uid,
+            name: data.name || user.displayName || "Partner",
+            category: data.category || "General",
+            categoryKey: normCat(data.category || "General"),
+            city: data.city || ""
+          };
+          return myPartnerProfile;
+        }
+      }
+    } catch {}
+
+    return myPartnerProfile;
+  }
+
+  function isPartnerOnDuty() {
+    const user = (typeof currentUser !== "undefined" && currentUser) ? currentUser : window.currentUser;
+    if (!user?.uid) return false;
+    return localStorage.getItem(`kn_partner_duty_${user.uid}`) !== "offline";
+  }
+
+  function doesLeadMatchPartner(lead, partner) {
+    if (!partner) return false;
+    const lKey = lead.categoryKey || normCat(lead.category);
+    if (lKey === "general") return true;
+    return lKey === partner.categoryKey;
+  }
+
+  // 3. Lead Accept / Claim करने का फंक्शन (First-Come First-Served)
+  async function acceptLead(leadDocId) {
+    const user = (typeof currentUser !== "undefined" && currentUser) ? currentUser : window.currentUser;
+    if (!user?.uid || !myPartnerProfile) return;
+
+    const lead = allOpenLeads.find(l => l.docId === leadDocId);
+    if (!lead) return;
+
+    try {
+      if (typeof updateDoc === "function" && typeof doc === "function" && typeof db !== "undefined") {
+        await updateDoc(doc(db, "callback_leads", leadDocId), {
+          status: "claimed",
+          claimedByUid: user.uid,
+          claimedByName: myPartnerProfile.name,
+          claimedAt: Date.now()
+        });
+      }
+      if (typeof notify === "function") notify(`✅ लीड Accept हो गई! अब कस्टमर (${lead.customerPhone}) को तुरंत कॉल करें।`);
+      document.getElementById("knLiveLeadToast")?.remove();
+      await pollPartnerLeads(true);
+      openLeadsInboxModal("claimed");
+    } catch (err) {
+      if (typeof notify === "function") notify("लीड एक्सेप्ट करने में दिक्कत आई, दोबारा कोशिश करें।");
+    }
+  }
+
+  // 4. नई लीड आने पर लाइव पॉप-अप अलर्ट (Uber/Urban Company स्टाइल)
+  function showLiveLeadPopup(lead) {
+    document.getElementById("knLiveLeadToast")?.remove();
+    const box = document.createElement("div");
+    box.id = "knLiveLeadToast";
+    box.className = "knLiveLeadToast";
+    box.innerHTML = `
+      <div class="knLeadPulseRow">
+        <span class="knLeadLiveBadge">🔔 नई ${lead.category} कॉलबैक लीड!</span>
+        <button type="button" id="knLeadToastClose" class="knLeadMiniClose">✕</button>
+      </div>
+      <div style="margin:6px 0;font-size:14px">
+        <strong>एरिया:</strong> ${lead.city || "Local Area"}<br>
+        <strong>मोबाइल:</strong> <code>${maskPhone(lead.customerPhone)}</code> <small class="muted">(Accept करने पर दिखेगा)</small>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button type="button" id="knToastAcceptBtn" class="btn small" style="flex:1;background:#16a34a;color:#fff">✅ Accept & Call Now</button>
+        <button type="button" id="knToastViewAllBtn" class="btn small outline">सभी देखें</button>
+      </div>
+    `;
+    document.body.appendChild(box);
+
+    document.getElementById("knLeadToastClose")?.addEventListener("click", () => box.remove());
+    document.getElementById("knToastAcceptBtn")?.addEventListener("click", () => acceptLead(lead.docId));
+    document.getElementById("knToastViewAllBtn")?.addEventListener("click", () => {
+      box.remove();
+      openLeadsInboxModal("open");
+    });
+  }
+
+  // 5. Partner Live Leads Inbox मोडल
+  function openLeadsInboxModal(defaultTab = "open") {
+    let modal = document.getElementById("knLeadsInboxModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "knLeadsInboxModal";
+      modal.className = "knUxOverlay hidden";
+      modal.innerHTML = `
+        <div class="knUxBox" style="max-width:560px">
+          <div class="knUxHead">
+            <div>
+              <span class="roleBadge" id="knLeadsPartnerBadge">Live Partner Alerts</span>
+              <h3 style="margin:4px 0 0">🔔 Live Callback Leads</h3>
+            </div>
+            <button type="button" class="knUxClose" id="knLeadsCloseBtn">✕</button>
+          </div>
+          <div class="knLeadControlsBar">
+            <button type="button" id="knToggleLeadSoundBtn" class="btn small outline"></button>
+            <button type="button" id="knEnablePushBtn" class="btn small outline">📲 Browser Alert ON करें</button>
+          </div>
+          <div class="knLeadTabs">
+            <button type="button" class="knLeadTab active" data-ltab="open">🔥 नई लीड्स (<span id="knOpenLeadCnt">0</span>)</button>
+            <button type="button" class="knLeadTab" data-ltab="claimed">✅ मेरी एक्सेप्ट लीड्स (<span id="knMyLeadCnt">0</span>)</button>
+          </div>
+          <div class="knUxBody">
+            <div id="knLeadPane-open" class="knLeadPane active"></div>
+            <div id="knLeadPane-claimed" class="knLeadPane"></div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      document.getElementById("knLeadsCloseBtn")?.addEventListener("click", () => modal.classList.add("hidden"));
+      modal.addEventListener("click", e => { if (e.target === modal) modal.classList.add("hidden"); });
+
+      modal.querySelectorAll(".knLeadTab").forEach(btn => {
+        btn.addEventListener("click", () => {
+          modal.querySelectorAll(".knLeadTab").forEach(b => b.classList.remove("active"));
+          modal.querySelectorAll(".knLeadPane").forEach(p => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById(`knLeadPane-${btn.dataset.ltab}`)?.classList.add("active");
+        });
+      });
+
+      document.getElementById("knToggleLeadSoundBtn")?.addEventListener("click", () => {
+        soundEnabled = !soundEnabled;
+        localStorage.setItem("kn_lead_sound", soundEnabled ? "on" : "off");
+        updateLeadModalMeta();
+        if (soundEnabled) playLeadChime();
+      });
+
+      document.getElementById("knEnablePushBtn")?.addEventListener("click", async () => {
+        if (!("Notification" in window)) {
+          if (typeof notify === "function") notify("इस ब्राउज़र में नोटिफिकेशन सपोर्ट नहीं है।");
+          return;
+        }
+        const perm = await Notification.requestPermission();
+        if (perm === "granted") {
+          if (typeof notify === "function") notify("✅ लाइव ब्राउज़र नोटिफिकेशन चालू हो गया!");
+          playLeadChime();
+        }
+        updateLeadModalMeta();
+      });
+    }
+
+    modal.querySelectorAll(".knLeadTab").forEach(b => b.classList.toggle("active", b.dataset.ltab === defaultTab));
+    modal.querySelectorAll(".knLeadPane").forEach(p => p.classList.toggle("active", p.id === `knLeadPane-${defaultTab}`));
+
+    updateLeadModalMeta();
+    renderLeadsLists();
+    modal.classList.remove("hidden");
+  }
+
+  function updateLeadModalMeta() {
+    const badge = document.getElementById("knLeadsPartnerBadge");
+    if (badge && myPartnerProfile) {
+      badge.textContent = `${myPartnerProfile.category} Partner • ${isPartnerOnDuty() ? "🟢 Online" : "🔴 Offline"}`;
+    }
+    const sndBtn = document.getElementById("knToggleLeadSoundBtn");
+    if (sndBtn) sndBtn.textContent = soundEnabled ? "🔊 Sound Alert: ON" : "🔇 Sound Alert: OFF";
+
+    const pushBtn = document.getElementById("knEnablePushBtn");
+    if (pushBtn && "Notification" in window && Notification.permission === "granted") {
+      pushBtn.textContent = "✅ Browser Alert: ON";
+    }
+  }
+
+  function renderLeadsLists() {
+    const openEl = document.getElementById("knLeadPane-open");
+    const claimedEl = document.getElementById("knLeadPane-claimed");
+    const openCnt = document.getElementById("knOpenLeadCnt");
+    const myCnt = document.getElementById("knMyLeadCnt");
+    if (openCnt) openCnt.textContent = String(allOpenLeads.length);
+    if (myCnt) myCnt.textContent = String(myClaimedLeads.length);
+
+    if (openEl) {
+      if (!allOpenLeads.length) {
+        openEl.innerHTML = `<p class="muted" style="text-align:center;padding:18px 0">आपकी कैटेगरी (${myPartnerProfile?.category || ""}) के लिए अभी कोई नई कॉलबैक लीड नहीं है। आते ही तुरंत अलर्ट बजेगा!</p>`;
+      } else {
+        openEl.innerHTML = allOpenLeads.map(l => `
+          <div class="knLeadCard">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <strong>⚡ ${l.category} कॉलबैक</strong>
+              <small class="muted">${new Date(l.createdAt || Date.now()).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</small>
+            </div>
+            <div class="muted" style="font-size:13px;margin:4px 0">📍 ${l.city || "Local Area"} • 📱 ${maskPhone(l.customerPhone)}</div>
+            <button type="button" class="btn small knAcceptLeadBtn" data-ldoc="${l.docId}" style="width:100%;background:#16a34a;color:#fff;margin-top:6px">✅ Accept Lead & Unlock Number</button>
+          </div>
+        `).join("");
+
+        openEl.querySelectorAll(".knAcceptLeadBtn").forEach(btn => {
+          btn.addEventListener("click", () => acceptLead(btn.dataset.ldoc));
+        });
+      }
+    }
+
+    if (claimedEl) {
+      if (!myClaimedLeads.length) {
+        claimedEl.innerHTML = `<p class="muted" style="text-align:center;padding:18px 0">अभी तक आपने कोई कॉलबैक लीड एक्सेप्ट नहीं की है।</p>`;
+      } else {
+        claimedEl.innerHTML = myClaimedLeads.slice(0, 20).map(l => {
+          const waMsg = `Namaste, main ${myPartnerProfile?.name || "KaamNear Partner"} (${l.category}) bol raha hoon. Aapki KaamNear callback request (${l.leadId}) ke liye sampark kar raha hoon.`;
+          return `
+            <div class="knLeadCard claimed">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+                <strong>✅ ${l.category} — ${l.customerPhone}</strong>
+                <small class="muted">${l.leadId || ""}</small>
+              </div>
+              <div class="muted" style="font-size:12px;margin:4px 0">📍 ${l.city || "Local Area"} • ${new Date(l.claimedAt || l.createdAt || Date.now()).toLocaleString("en-IN")}</div>
+              <div style="display:flex;gap:8px;margin-top:8px">
+                <a href="tel:+91${l.customerPhone}" class="btn small" style="flex:1;text-align:center;text-decoration:none">📞 Call Customer</a>
+                <a href="https://wa.me/91${l.customerPhone}?text=${encodeURIComponent(waMsg)}" target="_blank" rel="noopener" class="btn small" style="flex:1;text-align:center;text-decoration:none;background:#16a34a;color:#fff">💬 WhatsApp</a>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+    }
+  }
+
+  function updateNavLeadsBadge() {
+    const nav = document.querySelector(".nav") || document.querySelector("header");
+    if (!nav) return;
+
+    if (!myPartnerProfile) {
+      document.getElementById("knPartnerLeadsNavBtn")?.remove();
+      return;
+    }
+
+    let btn = document.getElementById("knPartnerLeadsNavBtn");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "knPartnerLeadsNavBtn";
+      btn.className = "btn small outline knLeadsNavBtn";
+      btn.addEventListener("click", () => openLeadsInboxModal("open"));
+      nav.appendChild(btn);
+    }
+
+    const cnt = allOpenLeads.length;
+    btn.innerHTML = cnt > 0
+      ? `🔔 Leads <span class="knLeadCountPill">${cnt}</span>`
+      : `🔔 Leads`;
+  }
+
+  // 6. हर 6 सेकंड में कैटेगरी-मैचिंग लीड्स चेक करें
+  async function pollPartnerLeads(silent = false) {
+    const partner = await resolveCurrentPartner();
+    updateNavLeadsBadge();
+    if (!partner) return;
+
+    try {
+      if (typeof getDocs !== "function" || typeof collection === "function" === false || typeof db === "undefined") return;
+      const snap = await getDocs(collection(db, "callback_leads"));
+      const docs = snap.docs
+        .map(d => ({ docId: d.id, ...d.data() }))
+        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+      const freshOpen = docs.filter(l => l.status === "open" && doesLeadMatchPartner(l, partner));
+      myClaimedLeads = docs.filter(l => l.status === "claimed" && l.claimedByUid === partner.uid);
+
+      // नई लीड आई है क्या? (सिर्फ़ Online पार्टनर को पॉप-अप और साउंड भेजें)
+      if (!silent && isPartnerOnDuty()) {
+        const brandNew = freshOpen.filter(l => !seenLeadIds.has(l.docId) && (Date.now() - Number(l.createdAt || 0) < 300000));
+        if (brandNew.length > 0 && seenLeadIds.size > 0) {
+          playLeadChime();
+          pushBrowserNotification(brandNew[0]);
+          showLiveLeadPopup(brandNew[0]);
+        }
+      }
+
+      freshOpen.forEach(l => seenLeadIds.add(l.docId));
+      allOpenLeads = freshOpen;
+      updateNavLeadsBadge();
+
+      if (document.getElementById("knLeadsInboxModal") && !document.getElementById("knLeadsInboxModal").classList.contains("hidden")) {
+        renderLeadsLists();
+      }
+    } catch {}
+  }
+
+  setInterval(upgradeCallbackForm, 1000);
+  setTimeout(() => {
+    upgradeCallbackForm();
+    pollPartnerLeads(true).then(() => {
+      // शुरुआती लोड के बाद अगर कोई ओपन लीड है तो seenLeadIds सेट रहेगा
+      if (seenLeadIds.size === 0) seenLeadIds.add("__init__");
+    });
+  }, 1200);
+  setInterval(() => pollPartnerLeads(false), 6000);
+})();
+// KAAMNEAR_LIVE_PARTNER_LEADS_END

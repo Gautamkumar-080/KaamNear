@@ -2499,3 +2499,96 @@ html, body {
   box-sizing: border-box;
 }
 /* KAAMNEAR_HOME_INLINE_PARTNERS_END */
+
+/* KAAMNEAR_LIVE_PARTNER_LEADS_START */
+.knLeadsNavBtn {
+  position: relative;
+  font-weight: 700 !important;
+}
+.knLeadCountPill {
+  display: inline-block;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  margin-left: 4px;
+}
+.knLiveLeadToast {
+  position: fixed;
+  left: 18px;
+  bottom: 20px;
+  width: 310px;
+  max-width: calc(100vw - 32px);
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  border: 2px solid #16a34a;
+  border-radius: 16px;
+  padding: 14px;
+  z-index: 100020;
+  box-shadow: 0 20px 50px rgba(22, 163, 74, 0.28);
+}
+.knLeadPulseRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.knLeadLiveBadge {
+  font-size: 12px;
+  font-weight: 800;
+  color: #15803d;
+  background: #dcfce7;
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+.knLeadMiniClose {
+  background: transparent;
+  border: none;
+  font-size: 16px;
+  cursor: pointer;
+  color: inherit;
+}
+.knLeadControlsBar {
+  display: flex;
+  gap: 8px;
+  padding: 10px 18px 4px;
+  flex-wrap: wrap;
+}
+.knLeadTabs {
+  display: flex;
+  gap: 6px;
+  padding: 6px 18px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+}
+.knLeadTab {
+  background: transparent;
+  border: none;
+  padding: 8px 12px;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  color: inherit;
+  border-bottom: 2px solid transparent;
+}
+.knLeadTab.active {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+}
+.knLeadPane { display: none; }
+.knLeadPane.active { display: block; }
+.knLeadCard {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  margin-bottom: 10px;
+}
+.knLeadCard.claimed {
+  border-color: rgba(22, 163, 74, 0.4);
+  background: rgba(22, 163, 74, 0.04);
+}
+@media (max-width: 768px) {
+  .knLiveLeadToast { bottom: 74px; left: 12px; }
+}
+/* KAAMNEAR_LIVE_PARTNER_LEADS_END */
