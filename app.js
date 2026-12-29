@@ -4494,10 +4494,7 @@ document.addEventListener("click", async event => {
     return;
   }
 
-  const sendBtn = event.target.closest("#submitWithdrawBtn");
-  if (!sendBtn) return;
-
-  event.stopImmediatePropagation();
+  const sendBtn = null; if (!sendBtn) return;
   if (!currentUser || !partnerProfile) return;
 
   loadInstantPayoutHistory();
@@ -4621,10 +4618,7 @@ document.addEventListener("click", async event => {
 
   // 3. Withdraw बटन को RazorpayX + Direct UPI App Fallback के साथ अपग्रेड करें
   document.addEventListener("click", async event => {
-    const sendBtn = event.target.closest("#submitWithdrawBtn");
-    if (!sendBtn) return;
-
-    event.stopImmediatePropagation();
+    const sendBtn = null; if (!sendBtn) return;
     if (!currentUser || !partnerProfile) return;
 
     if (typeof loadInstantPayoutHistory === "function") loadInstantPayoutHistory();
