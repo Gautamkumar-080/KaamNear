@@ -1505,3 +1505,119 @@ body {
   }
 }
 /* KAAMNEAR_LANG_MAP_END */
+
+/* KAAMNEAR_MOBILE_FIX_START */
+html, body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.serviceAccCard {
+  border-left: 4px solid var(--primary);
+}
+
+@media (max-width: 700px) {
+  .header {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .logo {
+    font-size: 19px;
+    gap: 7px;
+  }
+  .logoMark {
+    width: 30px;
+    height: 30px;
+    font-size: 16px;
+  }
+  .account {
+    gap: 6px;
+  }
+  .iconBtn {
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
+    border-radius: 9px;
+  }
+  .locChipBtn {
+    max-width: 96px;
+    padding: 6px 9px;
+    font-size: 11.5px;
+  }
+  .langChipBtn {
+    padding: 6px 9px;
+    font-size: 11.5px;
+  }
+  .userChip {
+    padding: 4px 8px 4px 4px;
+  }
+  .avatarRing {
+    width: 30px;
+    height: 30px;
+  }
+  .container {
+    padding: 18px 12px;
+  }
+  .card, .formCard, .notice {
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .bentoStats,
+  .stats,
+  .trackStatsBar {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .bentoStat {
+    padding: 12px;
+    gap: 10px;
+  }
+  .bentoStat strong {
+    font-size: 18px;
+  }
+  .profileCover {
+    height: 115px;
+    padding: 12px 14px;
+  }
+  .profileHeaderBody {
+    padding: 0 14px 16px;
+    margin-top: -42px;
+    gap: 12px;
+  }
+  .avatarEditor,
+  .profileBigAvatar,
+  .profileBigFallback {
+    width: 86px;
+    height: 86px;
+  }
+  .profileBigFallback {
+    font-size: 32px;
+  }
+  .profileIdentity {
+    padding-top: 2px;
+    min-width: 100%;
+  }
+  .profileNameRow h1 {
+    font-size: 21px;
+  }
+  .completionStrip {
+    padding: 12px 14px 16px;
+  }
+  .dialogBody {
+    padding: 16px;
+  }
+  .cardActions .btn,
+  .cardActions .linkBtn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .bentoStats,
+  .stats,
+  .trackStatsBar,
+  .onboardChoiceGrid {
+    grid-template-columns: 1fr;
+  }
+}
+/* KAAMNEAR_MOBILE_FIX_END */

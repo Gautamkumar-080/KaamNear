@@ -1903,6 +1903,7 @@ async function renderProfilePage() {
   $("statBookings").textContent = String(customerBookingsList.length);
   $("statPaid").textContent = String(paid.length);
   $("statSpent").textContent = `₹${spent.toLocaleString("en-IN")}`;
+  if (typeof renderProfileServiceAccounts === "function") renderProfileServiceAccounts();
 }
 
 $("coverThemeSwatches")?.addEventListener("click", async event => {
@@ -4016,3 +4017,48 @@ document.addEventListener("click", async event => {
   }
 })();
 // KAAMNEAR_LANG_MAP_END
+
+// KAAMNEAR_SERVICE_ACCOUNTS_START
+function renderProfileServiceAccounts() {
+  const wrap = $("profileServiceAccounts");
+  if (!wrap) return;
+
+  if (!currentUser) {
+    wrap.innerHTML = "";
+    return;
+  }
+
+  if (!partnerProfile) {
+    wrap.innerHTML = `
+      <div class="card">
+        <h3 style="margin:0 0 6px">🛠️ My Service Accounts</h3>
+        <p class="muted" style="margin:0 0 12px">आपने अभी तक कोई सर्विस प्रोवाइडर अकाउंट नहीं बनाया है।</p>
+        <button class="btn small" type="button" data-page="provider">+ Create Service Account</button>
+      </div>`;
+    return;
+  }
+
+  const st = partnerProfile.status || "pending";
+  const badgeCls = st === "approved" ? "paid" : st === "rejected" ? "rejected" : st;
+  const reasonLine = partnerProfile.moderationReason
+    ? `<p class="muted" style="margin:6px 0 0;font-size:13px">कारण: ${escapeHTML(partnerProfile.moderationReason)}</p>`
+    : "";
+
+  wrap.innerHTML = `
+    <div class="card serviceAccCard">
+      <div class="cardTop">
+        <div>
+          <h3 style="margin:0">🛠️ ${escapeHTML(partnerProfile.category || "Service")} Account</h3>
+          <p class="muted" style="margin:4px 0 0">${escapeHTML(partnerProfile.name || "")} • Starting ₹${escapeHTML(partnerProfile.price || 0)}</p>
+        </div>
+        <span class="payBadge ${escapeHTML(badgeCls)}">${escapeHTML(st.toUpperCase())}</span>
+      </div>
+      <p style="margin:8px 0 4px;font-size:13.5px">📍 ${escapeHTML(partnerProfile.city || "")}${partnerProfile.pincode ? ` (${escapeHTML(partnerProfile.pincode)})` : ""} • 📞 ${escapeHTML(partnerProfile.phone || "")}</p>
+      ${partnerProfile.description ? `<p class="muted" style="margin:4px 0 0;font-size:13px">${escapeHTML(partnerProfile.description)}</p>` : ""}
+      ${reasonLine}
+      <div class="cardActions">
+        <button class="btn small" type="button" data-page="provider">Open Partner Hub</button>
+      </div>
+    </div>`;
+}
+// KAAMNEAR_SERVICE_ACCOUNTS_END
