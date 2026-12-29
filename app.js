@@ -749,6 +749,7 @@ function openLocationPicker({ initialLat, initialLng, onConfirm }) {
   setTimeout(() => {
     if (!pickerMap) {
       pickerMap = new maplibregl.Map({
+        attributionControl: false,
         container: "pickerMap",
         style: MAP_3D_STYLE,
         center: [startLng, startLat],
@@ -960,6 +961,7 @@ function ensureHome3dMap() {
       : DEFAULT_INDIA_CENTER;
 
     homeMap = new maplibregl.Map({
+        attributionControl: false,
       container: "home3dMap",
       style: MAP_3D_STYLE,
       center,
@@ -1214,6 +1216,7 @@ function openLiveTracking(bookingId) {
 
     if (!trackMap) {
       trackMap = new maplibregl.Map({
+        attributionControl: false,
         container: "trackMap",
         style: MAP_3D_STYLE,
         center: [custLng, custLat],
@@ -3665,8 +3668,9 @@ document.addEventListener("click", async event => {
       if (document.hidden) return;
       wordEl.classList.add("wordOut");
       setTimeout(() => {
-        idx = (idx + 1) % words.length;
-        wordEl.textContent = words[idx];
+        const activeWords = window.KAAMNEAR_ACTIVE_WORDS || words;
+        idx = (idx + 1) % activeWords.length;
+        wordEl.textContent = activeWords[idx];
         wordEl.classList.remove("wordOut");
         wordEl.classList.add("wordInStart");
         void wordEl.offsetWidth;
@@ -3836,3 +3840,179 @@ document.addEventListener("click", async event => {
   }
 });
 // KAAMNEAR_ADMIN_NOTIFY_END
+
+// KAAMNEAR_LANG_MAP_START
+(() => {
+  const LANGUAGES = [
+    { code: "en", native: "English",    sub: "Default",   short: "EN" },
+    { code: "hi", native: "हिन्दी",      sub: "Hindi",     short: "हिन्दी" },
+    { code: "mr", native: "मराठी",      sub: "Marathi",   short: "मराठी" },
+    { code: "gu", native: "ગુજરાતી",    sub: "Gujarati",  short: "ગુજરાતી" },
+    { code: "bn", native: "বাংলা",      sub: "Bengali",   short: "বাংলা" },
+    { code: "ta", native: "தமிழ்",      sub: "Tamil",     short: "தமிழ்" },
+    { code: "te", native: "తెలుగు",     sub: "Telugu",    short: "తెలుగు" },
+    { code: "kn", native: "ಕನ್ನಡ",      sub: "Kannada",   short: "ಕನ್ನಡ" },
+    { code: "pa", native: "ਪੰਜਾਬੀ",     sub: "Punjabi",   short: "ਪੰਜਾਬੀ" },
+    { code: "ml", native: "മലയാളം",     sub: "Malayalam", short: "മലയാളം" }
+  ];
+
+  const ROTATING_WORDS = {
+    en: ["Electrician", "Plumber", "AC Expert", "Carpenter", "Painter", "Appliance Pro"],
+    hi: ["इलेक्ट्रीशियन", "प्लंबर", "AC एक्सपर्ट", "कारपेंटर", "पेंटर", "होम टेक्नीशियन"],
+    mr: ["इलेक्ट्रिशियन", "प्लंबर", "AC तज्ज्ञ", "सुतार", "पेंटर", "उपकरण तज्ज्ञ"],
+    gu: ["ઇલેક્ટ્રિશિયન", "પ્લમ્બર", "AC એક્સપર્ટ", "સુથાર", "પેઇન્ટર", "ટેકનિશિયન"],
+    bn: ["ইলেকট্রিশিয়ান", "প্লাম্বার", "AC বিশেষজ্ঞ", "কার্পেন্টার", "পেইন্টার", "টেকনিশিয়ান"],
+    ta: ["எலக்ட்ரீஷியன்", "பிளம்பர்", "AC நிபுணர்", "தச்சர்", "பெயிண்டர்", "தொழில்நுட்பர்"],
+    te: ["ఎలక్ట్రీషియన్", "ప్లంబర్", "AC నిపుణుడు", "వడ్రంగి", "పెయింటర్", "టెక్నీషియన్"],
+    kn: ["ಎಲೆಕ್ಟ್ರಿಷಿಯನ್", "ಪ್ಲಂಬರ್", "AC ತಜ್ಞ", "ಬಡಗಿ", "ಪೇಂಟರ್", "ತಂತ್ರಜ್ಞ"],
+    pa: ["ਇਲੈਕਟ੍ਰੀਸ਼ੀਅਨ", "ਪਲੰਬਰ", "AC ਮਾਹਿਰ", "ਤਰਖਾਣ", "ਪੇਂਟਰ", "ਟੈਕਨੀਸ਼ੀਅਨ"],
+    ml: ["ഇലക്ട്രീഷ്യൻ", "പ്ലംബർ", "AC വിദഗ്ധൻ", "ആശാരി", "പെയിന്റർ", "ടെക്നീഷ്യൻ"]
+  };
+
+  const PLACEHOLDERS = {
+    en: { loc: "Enter city, area, or 6-digit pincode...", kw: "Filter by name or skill..." },
+    hi: { loc: "शहर, एरिया या 6-अंक का पिनकोड लिखें...", kw: "नाम या काम से फ़िल्टर करें..." },
+    mr: { loc: "शहर, परिसर किंवा 6-अंकी पिनकोड टाका...", kw: "नाव किंवा कामावरून शोधा..." },
+    gu: { loc: "શહેર, વિસ્તાર કે 6-અંકનો પિનકોડ લખો...", kw: "નામ કે કામ દ્વારા શોધો..." },
+    bn: { loc: "শহর, এলাকা বা ৬-অঙ্কের পিনকোড লিখুন...", kw: "নাম বা কাজ দিয়ে খুঁজুন..." },
+    ta: { loc: "நகரம், பகுதி அல்லது 6 இலக்க பின்கோடு...", kw: "பெயர் அல்லது சேவையால் தேடுங்கள்..." },
+    te: { loc: "నగరం, ప్రాంతం లేదా 6-అంకెల పిన్‌కోడ్...", kw: "పేరు లేదా సేవ ద్వారా వెతకండి..." },
+    kn: { loc: "ನಗರ, ಪ್ರದೇಶ ಅಥವಾ 6-ಅಂಕಿಯ ಪಿನ್‌ಕೋಡ್...", kw: "ಹೆಸರು ಅಥವಾ ಸೇವೆಯಿಂದ ಹುಡುಕಿ..." },
+    pa: { loc: "ਸ਼ਹਿਰ, ਇਲਾਕਾ ਜਾਂ 6-ਅੰਕਾਂ ਦਾ ਪਿੰਨਕੋਡ...", kw: "ਨਾਂ ਜਾਂ ਕੰਮ ਨਾਲ ਲੱਭੋ..." },
+    ml: { loc: "നഗരം, പ്രദേശം അല്ലെങ്കിൽ 6 അക്ക പിൻകോഡ്...", kw: "പേര് അല്ലെങ്കിൽ സേവനം തിരയുക..." }
+  };
+
+  const LANG_KEY = "kaamnear_lang";
+  let activeLang = localStorage.getItem(LANG_KEY) || "en";
+  if (!LANGUAGES.some(l => l.code === activeLang)) activeLang = "en";
+
+  function setGoogTransCookie(code) {
+    const val = code === "en" ? "" : `/en/${code}`;
+    const exp = code === "en" ? "; expires=Thu, 01 Jan 1970 00:00:00 GMT" : "";
+    document.cookie = `googtrans=${val}; path=/${exp}`;
+    if (location.hostname && location.hostname !== "localhost" && !/^\d+\.\d+\.\d+\.\d+$/.test(location.hostname)) {
+      document.cookie = `googtrans=${val}; path=/; domain=.${location.hostname}${exp}`;
+      document.cookie = `googtrans=${val}; path=/; domain=${location.hostname}${exp}`;
+    }
+  }
+
+  function applyNativeLangPieces(code) {
+    activeLang = code;
+    const info = LANGUAGES.find(l => l.code === code) || LANGUAGES[0];
+    const lbl = document.getElementById("langBtnLabel");
+    if (lbl) lbl.textContent = info.short;
+
+    window.KAAMNEAR_ACTIVE_WORDS = ROTATING_WORDS[code] || ROTATING_WORDS.en;
+    const wordEl = document.getElementById("animatedWord");
+    if (wordEl && window.KAAMNEAR_ACTIVE_WORDS.length) {
+      wordEl.textContent = window.KAAMNEAR_ACTIVE_WORDS[0];
+    }
+
+    const ph = PLACEHOLDERS[code] || PLACEHOLDERS.en;
+    const locInp = document.getElementById("locationSearch");
+    const kwInp = document.getElementById("quickKeyword");
+    if (locInp) locInp.placeholder = ph.loc;
+    if (kwInp) kwInp.placeholder = ph.kw;
+
+    document.querySelectorAll(".langOption").forEach(btn => {
+      btn.classList.toggle("activeLang", btn.dataset.langCode === code);
+    });
+  }
+
+  function triggerGoogleCombo(code) {
+    const combo = document.querySelector(".goog-te-combo");
+    if (!combo) return false;
+    combo.value = code;
+    combo.dispatchEvent(new Event("change"));
+    return true;
+  }
+
+  function renderLangGrid() {
+    const grid = document.getElementById("langGrid");
+    if (!grid) return;
+    grid.innerHTML = LANGUAGES.map(l => `
+      <button type="button" class="langOption ${l.code === activeLang ? "activeLang" : ""}" data-lang-code="${l.code}">
+        <strong>${l.native}</strong>
+        <small>${l.sub}</small>
+      </button>
+    `).join("");
+  }
+
+  function closeLangDropdown() {
+    document.getElementById("langDropdown")?.classList.add("hidden");
+    document.getElementById("langBtn")?.setAttribute("aria-expanded", "false");
+  }
+
+  function selectLanguage(code) {
+    localStorage.setItem(LANG_KEY, code);
+    setGoogTransCookie(code);
+    applyNativeLangPieces(code);
+    closeLangDropdown();
+
+    if (code === "en") {
+      location.reload();
+      return;
+    }
+
+    if (!triggerGoogleCombo(code)) {
+      let tries = 0;
+      const t = setInterval(() => {
+        tries++;
+        if (triggerGoogleCombo(code) || tries >= 8) {
+          clearInterval(t);
+          if (tries >= 8) location.reload();
+        }
+      }, 300);
+    }
+  }
+
+  // Dropdown Events
+  document.getElementById("langBtn")?.addEventListener("click", event => {
+    event.stopPropagation();
+    document.getElementById("notifDropdown")?.classList.add("hidden");
+    document.getElementById("profileDropdown")?.classList.add("hidden");
+    const dd = document.getElementById("langDropdown");
+    const opening = dd?.classList.contains("hidden");
+    dd?.classList.toggle("hidden", !opening);
+    document.getElementById("langBtn")?.setAttribute("aria-expanded", String(opening));
+  });
+
+  document.getElementById("langGrid")?.addEventListener("click", event => {
+    const opt = event.target.closest("[data-lang-code]");
+    if (!opt) return;
+    selectLanguage(opt.dataset.langCode);
+  });
+
+  document.addEventListener("click", event => {
+    if (!event.target.closest("#langWrap")) closeLangDropdown();
+  });
+
+  // Google Translate Silent Engine Loader
+  window.kaamNearGoogleTranslateInit = function () {
+    if (!window.google || !window.google.translate) return;
+    new window.google.translate.TranslateElement(
+      {
+        pageLanguage: "en",
+        includedLanguages: "en,hi,mr,gu,bn,ta,te,kn,pa,ml",
+        autoDisplay: false
+      },
+      "google_translate_element"
+    );
+    if (activeLang !== "en") {
+      setTimeout(() => triggerGoogleCombo(activeLang), 450);
+    }
+  };
+
+  renderLangGrid();
+  setGoogTransCookie(activeLang);
+  applyNativeLangPieces(activeLang);
+
+  if (!document.getElementById("kaamnear-gt-script")) {
+    const s = document.createElement("script");
+    s.id = "kaamnear-gt-script";
+    s.src = "https://translate.google.com/translate_a/element.js?cb=kaamNearGoogleTranslateInit";
+    s.async = true;
+    document.head.appendChild(s);
+  }
+})();
+// KAAMNEAR_LANG_MAP_END

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 
 <head>
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9538449820375452"
@@ -14,16 +14,16 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=202608">
+    <link rel="stylesheet" href="style.css?v=202609">
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-    <script type="module" src="app.js?v=202608"></script>
+    <script type="module" src="app.js?v=202609"></script>
 </head>
 
 <body>
 
     <header class="header">
-        <a href="#" class="logo" data-page="home">
+        <a href="#" class="logo notranslate" data-page="home">
             <span class="logoMark">K</span>
             <span class="logoWord">Kaam<span>Near</span></span>
         </a>
@@ -63,6 +63,23 @@
                     </div>
                 </div>
             </div>
+
+                        <!-- 10-Language Pro Switcher -->
+            <div id="langWrap" class="langWrap notranslate">
+                <button id="langBtn" class="langChipBtn" type="button" aria-expanded="false" title="Change Language">
+                    <span>🌐</span>
+                    <span id="langBtnLabel">English</span>
+                    <span class="chipCaret">▾</span>
+                </button>
+                <div id="langDropdown" class="langDropdown hidden">
+                    <div class="langHead">
+                        <strong>🌐 Select Language</strong>
+                        <small>10 Indian Languages</small>
+                    </div>
+                    <div id="langGrid" class="langGrid"></div>
+                </div>
+            </div>
+            <div id="google_translate_element" class="gtHiddenBox" aria-hidden="true"></div>
 
             <button id="themeToggle" class="iconBtn" type="button" title="Toggle Dark Mode">🌙</button>
 
@@ -109,6 +126,7 @@
 
         <!-- HOME PAGE -->
                 <!-- HOME PAGE (PREMIUM ANIMATED UI) -->
+                <!-- HOME PAGE (PREMIUM ANIMATED + 10-LANGUAGE READY) -->
         <section id="homePage" class="page">
             <div class="hero proHero">
                 <div class="heroAura auraLeft" aria-hidden="true"></div>
@@ -117,29 +135,29 @@
                 <div class="heroInner">
                     <div class="pill revealUp">
                         <span class="livePulseDot"></span>
-                        भारत का भरोसेमंद लोकल सर्विस प्लेटफॉर्म
+                        India's Trusted Local Service Platform
                     </div>
 
                     <h1 class="heroHeadline revealUp">
-                        घर का हर काम आसान,<br>
-                        बुक करें एक्सपर्ट
-                        <span class="wordRotatorWrap">
+                        Every Home Task Made Easy,<br>
+                        Book an Expert
+                        <span class="wordRotatorWrap notranslate">
                             <span id="animatedWord" class="animatedWord">Electrician</span>
                         </span>
                     </h1>
 
                     <p class="heroSubtext revealUp">
-                        आपके शहर के वेरिफाइड प्रोफेशनल्स — समय पर सर्विस, साफ़ कीमत और सुरक्षित बुकिंग।
+                        Verified professionals in your city — on-time service, transparent pricing, and secure booking.
                     </p>
 
                     <form id="searchForm" class="searchBox glassSearch revealUp">
                         <div class="searchInputWrap">
                             <span class="searchIcon">🔍</span>
-                            <input id="locationSearch" type="text" placeholder="शहर, एरिया या 6-digit पिनकोड लिखें...">
-                            <button id="voiceSearchBtn" class="voiceBtn" type="button" title="बोलकर सर्च करें">🎤</button>
+                            <input id="locationSearch" type="text" placeholder="Enter city, area, or 6-digit pincode...">
+                            <button id="voiceSearchBtn" class="voiceBtn" type="button" title="Voice Search">🎤</button>
                         </div>
                         <button id="detectLocBtn" class="btn outline small locBtn" type="button" title="Auto GPS Location">📍 Near Me</button>
-                        <button id="homeMapPickBtn" class="btn outline small locBtn" type="button" title="Manual 3D Map Pin">🗺️ Map Pin</button>
+                        <button id="homeMapPickBtn" class="btn outline small locBtn" type="button" title="Pick Location on Map">🗺️ Map Pin</button>
 
                         <select id="categorySearch">
                             <option value="">All Services</option>
@@ -180,7 +198,7 @@
             <div class="container">
                 <div class="sectionHead revealOnScroll">
                     <h2>Explore Services</h2>
-                    <p>एक क्लिक में अपनी ज़रूरत का भरोसेमंद प्रोफेशनल चुनें।</p>
+                    <p>Choose a trusted professional for your needs in one click.</p>
                 </div>
 
                 <div class="serviceGrid revealOnScroll">
@@ -229,10 +247,10 @@
                 <div id="resultsAnchor" class="sectionHead flexBetween revealOnScroll">
                     <div>
                         <h2>Available Professionals</h2>
-                        <p id="searchInfo">अपना शहर चुनें या पास के वेरिफाइड प्रोफेशनल खोजें।</p>
+                        <p id="searchInfo">Search your city or explore verified professionals nearby.</p>
                     </div>
                     <div class="filterBar">
-                        <input id="quickKeyword" class="quickFilterInput" type="search" placeholder="नाम या काम से फ़िल्टर करें...">
+                        <input id="quickKeyword" class="quickFilterInput" type="search" placeholder="Filter by name or skill...">
                         <button id="toggle3dMapBtn" class="btn small outline" type="button">🗺️ 3D Map View</button>
                         <button id="savedFilterBtn" class="btn small outline" type="button">🤍 Saved (0)</button>
                         <select id="sortProviders" class="sortSelect" aria-label="Sort professionals">
@@ -255,7 +273,7 @@
                         </div>
                     </div>
                     <div id="home3dMap" class="mapCanvas"></div>
-                    <p class="muted mapHint">टिप: मैप को ज़ूम या रोटेट करके अपने आस-पास के प्रोफेशनल्स देख सकते हैं।</p>
+                    <p class="muted mapHint">Tip: Zoom or drag the map to view nearby professionals.</p>
                 </div>
 
                 <div id="providerGrid" class="cards"></div>
@@ -263,27 +281,27 @@
                 <!-- 3-STEP HOW IT WORKS SECTION -->
                 <div class="howItWorksSection revealOnScroll">
                     <div class="sectionHead" style="text-align:center">
-                        <h2>KaamNear कैसे काम करता है?</h2>
-                        <p>सिर्फ़ 3 आसान स्टेप्स में भरोसेमंद सर्विस आपके घर पर।</p>
+                        <h2>How KaamNear Works</h2>
+                        <p>Trusted home service at your doorstep in 3 simple steps.</p>
                     </div>
                     <div class="stepsGrid">
                         <div class="stepCard">
                             <div class="stepNum">01</div>
                             <div class="stepEmoji">📍</div>
-                            <h3>सर्विस और लोकेशन चुनें</h3>
-                            <p>अपना शहर या पिनकोड डालकर अपने पास के वेरिफाइड प्रोफेशनल्स देखें।</p>
+                            <h3>Choose Service &amp; Location</h3>
+                            <p>Enter your city or pincode to discover verified local experts nearby.</p>
                         </div>
                         <div class="stepCard">
                             <div class="stepNum">02</div>
                             <div class="stepEmoji">📅</div>
-                            <h3>आसान बुकिंग करें</h3>
-                            <p>अपनी पसंद का टाइम स्लॉट चुनें और तुरंत बुकिंग कन्फर्म करें।</p>
+                            <h3>Quick Booking</h3>
+                            <p>Pick your preferred time slot and confirm your service booking in seconds.</p>
                         </div>
                         <div class="stepCard">
                             <div class="stepNum">03</div>
                             <div class="stepEmoji">🛡️</div>
-                            <h3>सुरक्षित सर्विस पाएँ</h3>
-                            <p>OTP वेरिफिकेशन के साथ सुरक्षित काम करवाएँ और UPI या ऑनलाइन पेमेंट करें।</p>
+                            <h3>Safe Doorstep Service</h3>
+                            <p>Verify arrival with OTP and pay easily via UPI or secure online checkout.</p>
                         </div>
                     </div>
                 </div>
@@ -292,10 +310,10 @@
                 <div class="partnerCta revealOnScroll">
                     <div class="partnerCtaText">
                         <span class="ctaTag">KaamNear Partner Program</span>
-                        <h2>क्या आप एक कुशल टेक्नीशियन या सर्विस प्रोवाइडर हैं?</h2>
-                        <p>KaamNear से जुड़ें, अपने एरिया के सीधे कस्टमर्स पाएँ और बिना किसी झंझट के अपनी कमाई बढ़ाएँ।</p>
+                        <h2>Are you a skilled technician or service professional?</h2>
+                        <p>Join KaamNear, get direct customers from your local area, and grow your earnings seamlessly.</p>
                     </div>
-                    <button class="btn partnerCtaBtn" type="button" data-page="provider">Partner बनें →</button>
+                    <button class="btn partnerCtaBtn" type="button" data-page="provider">Become a Partner →</button>
                 </div>
             </div>
         </section>
@@ -313,8 +331,8 @@
                     <!-- Left Live Showcase Panel -->
                     <div class="authVisual">
                         <div class="authBadge"><span class="livePulseDot"></span> Live 3D Service Network</div>
-                        <h2>KaamNear mein aapka swagat hai</h2>
-                        <p>Google se 1-click sign in karo — aapka profile, Gmail photo, live notifications aur 3D tracking turant start ho jayega.</p>
+                        <h2>Welcome to KaamNear</h2>
+                        <p>Sign in with 1 click using Google — your profile, live alerts, and tracking start instantly.</p>
 
                         <!-- Floating Live Animated Preview Cards -->
                         <div class="livePreviewStack">
@@ -357,7 +375,7 @@
                         </div>
 
                         <h2 id="authTitle">Welcome Back</h2>
-                        <p id="authSubtitle" class="muted">Apne account mein sign in karke aage badhein.</p>
+                        <p id="authSubtitle" class="muted">Sign in to your account to continue.</p>
 
                         <button id="googleLoginBtn" class="googleBtn shimmerBtn" type="button">
                             <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
@@ -369,7 +387,7 @@
                             <span>Continue with Google</span>
                         </button>
 
-                        <div class="authDivider"><span>ya email se continue karein</span></div>
+                        <div class="authDivider"><span>or continue with email</span></div>
 
                         <form id="authForm">
                             <div id="nameField" class="hidden">
@@ -824,7 +842,7 @@
             <div class="dialogHead">
                 <div>
                     <h2 style="margin:0">📍 Select Exact 3D Location</h2>
-                    <p class="muted" style="margin:4px 0 0">Auto GPS use karo ya map par tap / pin drag karke manual location chuno.</p>
+                    <p class="muted" style="margin:4px 0 0">Use Auto GPS or tap/drag the pin on the map to choose your exact location.</p>
                 </div>
                 <button id="closePickerBtn" class="iconBtn" type="button">✕</button>
             </div>
@@ -840,7 +858,7 @@
 
             <div class="pickerAddressBox">
                 <strong id="pickerSelectedTitle">Selected Location</strong>
-                <p id="pickerSelectedAddr" class="muted" style="margin:4px 0 0">Map par kahin bhi click karo ya pin drag karo...</p>
+                <p id="pickerSelectedAddr" class="muted" style="margin:4px 0 0">Tap anywhere on the map or drag the pin...</p>
                 <small id="pickerSelectedCoords" class="muted"></small>
             </div>
 
@@ -934,7 +952,7 @@
     <div id="toast" role="status" aria-live="polite"></div>
 
     <footer>
-        <h3>KaamNear</h3>
+        <h3 class="notranslate">KaamNear</h3>
         <p>Connecting India with local service professionals — powered by 3D Live Tracking &amp; Real-Time Alerts.</p>
         <small>© 2026 KaamNear. All rights reserved.</small>
     </footer>

@@ -1337,3 +1337,171 @@ footer p, footer small { color: #cbd5e1; }
 .adminMsgRow { padding: 10px 0; border-bottom: 1px solid var(--border); }
 .adminMsgRow:last-child { border-bottom: 0; padding-bottom: 0; }
 /* KAAMNEAR_ADMIN_NOTIFY_END */
+
+/* KAAMNEAR_LANG_MAP_START */
+/* मैप के नीचे का MapLibre / OpenStreetMap टेक्स्ट और (i) आइकन हटाएँ */
+.maplibregl-ctrl-attrib,
+.maplibregl-ctrl-logo,
+.maplibregl-ctrl-bottom-right,
+.maplibregl-ctrl-bottom-left {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Google Translate का डिफ़ॉल्ट टॉप बैनर और टूलटिप पूरी तरह छिपाएँ */
+.gtHiddenBox {
+  position: fixed !important;
+  left: -9999px !important;
+  top: -9999px !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.goog-te-banner-frame,
+iframe.goog-te-banner-frame,
+iframe.skiptranslate,
+.VIpgJd-ZVi9od-ORHb-OEVmcd,
+.VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
+#goog-gt-tt,
+.goog-te-balloon-frame,
+.goog-tooltip,
+.goog-tooltip:hover {
+  display: none !important;
+  visibility: hidden !important;
+}
+
+body {
+  top: 0 !important;
+  position: static !important;
+}
+
+.goog-text-highlight {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* प्रोफेशनल 10-Language स्विचर स्टाइल */
+.langWrap {
+  position: relative;
+}
+
+.langChipBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--dark);
+  padding: 7px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.16s ease, transform 0.14s ease, color 0.16s ease;
+}
+
+.langChipBtn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.langDropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: 315px;
+  max-width: 92vw;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 12px;
+  box-shadow: var(--shadow-md);
+  z-index: 95;
+  animation: fadeSlide 0.16s ease;
+}
+
+.langHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 6px 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+.langHead strong {
+  font-size: 14px;
+  color: var(--dark);
+}
+
+.langHead small {
+  font-size: 11px;
+  color: var(--primary);
+  font-weight: 700;
+  background: rgba(37, 99, 235, 0.1);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.langGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.langOption {
+  border: 1px solid var(--border);
+  background: var(--light);
+  color: var(--dark);
+  border-radius: 13px;
+  padding: 9px 11px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  transition: all 0.15s ease;
+}
+
+.langOption strong {
+  font-size: 13.5px;
+  line-height: 1.25;
+}
+
+.langOption small {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.langOption:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.langOption.activeLang {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(79, 70, 229, 0.12));
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.langOption.activeLang strong::after {
+  content: " ✓";
+  font-weight: 800;
+}
+
+@media (max-width: 700px) {
+  .langChipBtn {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+  .langDropdown {
+    right: -40px;
+  }
+}
+/* KAAMNEAR_LANG_MAP_END */
