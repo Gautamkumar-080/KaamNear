@@ -1493,6 +1493,8 @@ function startBackgroundListeners() {
 
   if (myBookingsUnsub) { myBookingsUnsub(); myBookingsUnsub = null; }
   if (providerJobsUnsub) { providerJobsUnsub(); providerJobsUnsub = null; }
+  if (typeof stopAdminProviderListener === "function") stopAdminProviderListener();
+  if (isAdmin && typeof startAdminProviderListener === "function") startAdminProviderListener();
 
   prevCustStateMap = {};
   prevPartnerStateMap = {};
@@ -1576,7 +1578,9 @@ function startBackgroundListeners() {
   }, err => console.warn("Customer live listener error:", err));
 
   // 2) Partner live jobs listener (runs on ALL pages if partner!)
-  if (isPartner) {
+  if (typeof renderProviderAdminMessages === "function") renderProviderAdminMessages(partnerProfile);
+
+    if (isPartner) {
     const partQ = query(
       collection(db, "bookings"),
       where("providerId", "==", currentUser.uid),
@@ -2215,6 +2219,8 @@ if (ready) {
   onAuthStateChanged(auth, async user => {
     if (myBookingsUnsub) { myBookingsUnsub(); myBookingsUnsub = null; }
     if (providerJobsUnsub) { providerJobsUnsub(); providerJobsUnsub = null; }
+  if (typeof stopAdminProviderListener === "function") stopAdminProviderListener();
+  if (isAdmin && typeof startAdminProviderListener === "function") startAdminProviderListener();
 
     currentUser = user;
     userProfile = null;
@@ -2298,6 +2304,8 @@ async function handleSignOut() {
     stopProviderLiveSharing();
     if (myBookingsUnsub) { myBookingsUnsub(); myBookingsUnsub = null; }
     if (providerJobsUnsub) { providerJobsUnsub(); providerJobsUnsub = null; }
+  if (typeof stopAdminProviderListener === "function") stopAdminProviderListener();
+  if (isAdmin && typeof startAdminProviderListener === "function") startAdminProviderListener();
     onboardingShownThisSession = false;
     nextPage = "home";
     await signOut(auth);
@@ -2737,6 +2745,7 @@ $("providerForm").addEventListener("submit", async event => {
 
   const provider = {
     ownerId: currentUser.uid,
+    email: currentUser.email || "",
     name: String(form.get("name")).trim(),
     category: String(form.get("category")),
     city,
@@ -2770,6 +2779,7 @@ $("providerForm").addEventListener("submit", async event => {
     }
 
     await setDoc(profileRef, provider);
+    notifyAdminNewProvider(provider);
     event.target.reset();
 
     notify("Registration submitted for admin verification.");
@@ -2811,6 +2821,8 @@ async function loadProviderProfile() {
     $("providerStatus").textContent =
       `Partner Status: ${partnerProfile.status.toUpperCase()}` +
       (partnerProfile.upiId ? ` | UPI ID: ${partnerProfile.upiId}` : "");
+
+    if (typeof renderProviderAdminMessages === "function") renderProviderAdminMessages(partnerProfile);
 
     if (isPartner) {
       if (!providerJobsUnsub) startBackgroundListeners();
@@ -3250,72 +3262,93 @@ async function loadAdminDashboard() {
   if (!currentUser || !isAdmin) return;
 
   $("pendingProviders").textContent = "Loading approvals...";
+  if ($("allAdminProviders")) $("allAdminProviders").textContent = "Loading all partners...";
   $("adminBookings").textContent = "Loading bookings...";
 
   try {
-    const [providerSnap, bookingSnap] = await Promise.all([
-      getDocs(query(
-        collection(db, "providers"),
-        where("status", "==", "pending"),
-        limit(100)
-      )),
-      getDocs(query(
-        collection(db, "bookings"),
-        orderBy("createdAt", "desc"),
-        limit(100)
-      ))
+    const [allProviderSnap, bookingSnap] = await Promise.all([
+      getDocs(query(collection(db, "providers"), limit(150))),
+      getDocs(query(collection(db, "bookings"), orderBy("createdAt", "desc"), limit(100)))
     ]);
 
-    const providers = providerSnap.docs.map(item => ({
-      id: item.id,
-      ...item.data()
-    }));
+    const allProviders = allProviderSnap.docs.map(item => ({ id: item.id, ...item.data() }));
+    allProviders.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
 
-    const bookings = bookingSnap.docs.map(item => ({
-      id: item.id,
-      ...item.data()
-    }));
-
+    const pendingProviders = allProviders.filter(p => p.status === "pending");
+    const bookings = bookingSnap.docs.map(item => ({ id: item.id, ...item.data() }));
     bookings.forEach(j => { bookingsCache[j.id] = j; });
 
     const paidBookings = bookings.filter(b => b.paymentStatus === "paid");
-    const totalRevenue = paidBookings.reduce(
-      (sum, b) => sum + Number(b.priceEstimate || 0), 0
-    );
+    const totalRevenue = paidBookings.reduce((sum, b) => sum + Number(b.priceEstimate || 0), 0);
 
     $("adminStats").innerHTML = `
-      <div class="stat"><strong>${providers.length}</strong>Pending Approvals</div>
+      <div class="stat"><strong>${pendingProviders.length}</strong>Pending Approvals</div>
+      <div class="stat"><strong>${allProviders.length}</strong>Total Partners</div>
       <div class="stat"><strong>${bookings.length}</strong>Recent Bookings</div>
-      <div class="stat"><strong>${paidBookings.length}</strong>Paid Orders</div>
       <div class="stat"><strong>₹${totalRevenue.toLocaleString("en-IN")}</strong>Online Revenue</div>`;
 
-    $("pendingProviders").innerHTML = providers.length
-      ? providers.map(p => `
-        <article class="card">
-          <h3>${escapeHTML(p.name)}</h3>
-          <p>${escapeHTML(p.category)}</p>
-          <p>${escapeHTML(p.city)}, ${escapeHTML(p.state)} (${escapeHTML(p.pincode)})</p>
-          <p>Phone: ${escapeHTML(p.phone)}</p>
-          ${p.upiId ? `<p>UPI: ${escapeHTML(p.upiId)}</p>` : ""}
-          <p>${escapeHTML(p.description)}</p>
+    const renderAdminProviderCard = p => {
+      const phone10 = cleanIndianPhone(p.phone);
+      const avatar = p.photoData
+        ? `<img class="providerThumb" src="${p.photoData}" alt="${escapeHTML(p.name)}">`
+        : `<span class="providerThumbFallback">${escapeHTML((p.name || "P").charAt(0).toUpperCase())}</span>`;
+      const statusColor = p.status === "approved" ? "paid" : p.status === "rejected" ? "rejected" : "pending";
+      const waText = encodeURIComponent(`Namaste ${p.name}, main KaamNear Admin bol raha hoon aapke ${p.category} registration ke bare mein.`);
+      const mapLink = p.lat && p.lng
+        ? `<a class="btn small outline linkBtn" target="_blank" rel="noopener" href="https://maps.google.com/?q=${p.lat},${p.lng}">📍 Map</a>`
+        : "";
+      const msgs = Array.isArray(p.adminMessages) ? p.adminMessages : [];
+      const lastMsgHtml = msgs.length
+        ? `<p class="muted" style="font-size:12px;margin-top:6px">Last Admin Msg: "${escapeHTML(msgs[msgs.length - 1].text)}"</p>`
+        : "";
+
+      return `
+        <article class="card adminProCard">
+          <div class="cardTop">
+            <div class="providerIdentity">
+              ${avatar}
+              <div>
+                <h3>${escapeHTML(p.name)}</h3>
+                <p class="muted" style="margin:0">${escapeHTML(p.category)} • ₹${escapeHTML(p.price || 0)}</p>
+              </div>
+            </div>
+            <span class="payBadge ${statusColor}">${escapeHTML((p.status || "pending").toUpperCase())}</span>
+          </div>
+
+          <div class="adminMetaGrid">
+            <p><strong>📞 Mobile:</strong> ${escapeHTML(p.phone || "N/A")}</p>
+            <p><strong>✉️ Email:</strong> ${escapeHTML(p.email || "Not saved")}</p>
+            <p><strong>📍 Location:</strong> ${escapeHTML(p.city)}, ${escapeHTML(p.state)} (${escapeHTML(p.pincode)})</p>
+            <p><strong>💳 UPI ID:</strong> ${escapeHTML(p.upiId || "N/A")}</p>
+          </div>
+          <p class="muted" style="margin:6px 0 0">${escapeHTML(p.description || "")}</p>
+          ${lastMsgHtml}
 
           <div class="cardActions">
-            <button class="btn small"
-              data-provider-action="${escapeHTML(p.id)}"
-              data-provider-status="approved">Approve</button>
-
-            <button class="btn small outline"
-              data-provider-action="${escapeHTML(p.id)}"
-              data-provider-status="rejected">Reject</button>
+            ${p.status !== "approved" ? `<button class="btn small" data-provider-action="${escapeHTML(p.id)}" data-provider-status="approved">✅ Approve</button>` : ""}
+            ${p.status !== "rejected" ? `<button class="btn small outline" data-provider-action="${escapeHTML(p.id)}" data-provider-status="rejected">❌ Reject</button>` : ""}
+            ${phone10 ? `<a class="btn small outline linkBtn" href="tel:+91${phone10}">📞 Call</a>` : ""}
+            ${phone10 ? `<a class="btn small whatsappBtn linkBtn" target="_blank" rel="noopener" href="https://wa.me/91${phone10}?text=${waText}">💬 WhatsApp</a>` : ""}
+            ${p.email ? `<a class="btn small outline linkBtn" href="mailto:${encodeURIComponent(p.email)}?subject=${encodeURIComponent("KaamNear Partner Application")}">✉️ Email</a>` : ""}
+            <button class="btn small outline" type="button" data-admin-msg="${escapeHTML(p.id)}" data-admin-msg-name="${escapeHTML(p.name)}" data-admin-msg-phone="${escapeHTML(phone10)}">📩 Send Message</button>
+            ${mapLink}
           </div>
-        </article>
-      `).join("")
-      : "<p>No pending providers.</p>";
+        </article>`;
+    };
+
+    $("pendingProviders").innerHTML = pendingProviders.length
+      ? pendingProviders.map(renderAdminProviderCard).join("")
+      : "<p>अभी कोई पेंडिंग प्रोवाइडर आवेदन नहीं है।</p>";
+
+    if ($("allAdminProviders")) {
+      $("allAdminProviders").innerHTML = allProviders.length
+        ? allProviders.map(renderAdminProviderCard).join("")
+        : "<p>अभी कोई रजिस्टर्ड पार्टनर नहीं है।</p>";
+    }
 
     $("adminBookings").innerHTML = bookings.length
       ? bookings.map(job => bookingCard(job, false, true)).join("")
       : "<p>No bookings yet.</p>";
-
   } catch (error) {
     handleError(error);
   }
@@ -3613,3 +3646,193 @@ document.addEventListener("click", async event => {
     }
   }
 });
+
+// KAAMNEAR_PRO_UI_START
+(() => {
+  // 1. Hero Rotating Word Animation
+  const words = [
+    "Electrician",
+    "Plumber",
+    "AC Expert",
+    "Carpenter",
+    "Painter",
+    "Appliance Pro"
+  ];
+  const wordEl = document.getElementById("animatedWord");
+  if (wordEl) {
+    let idx = 0;
+    setInterval(() => {
+      if (document.hidden) return;
+      wordEl.classList.add("wordOut");
+      setTimeout(() => {
+        idx = (idx + 1) % words.length;
+        wordEl.textContent = words[idx];
+        wordEl.classList.remove("wordOut");
+        wordEl.classList.add("wordInStart");
+        void wordEl.offsetWidth;
+        wordEl.classList.remove("wordInStart");
+      }, 340);
+    }, 2400);
+  }
+
+  // 2. 1-Tap Popular Quick Chips
+  document.querySelectorAll("[data-quick-cat]").forEach(chip => {
+    chip.addEventListener("click", () => {
+      const catSelect = document.getElementById("categorySearch");
+      const form = document.getElementById("searchForm");
+      if (catSelect) catSelect.value = chip.dataset.quickCat || "";
+      if (form) {
+        form.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+      }
+      document.getElementById("resultsAnchor")?.scrollIntoView({ behavior: "smooth" });
+    });
+  });
+
+  // 3. Smooth Scroll Reveal Animations
+  const revealEls = document.querySelectorAll(".revealOnScroll");
+  if ("IntersectionObserver" in window && revealEls.length) {
+    const obs = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("inView");
+          obs.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.1 });
+    revealEls.forEach(el => obs.observe(el));
+    setTimeout(() => revealEls.forEach(el => el.classList.add("inView")), 1600);
+  } else {
+    revealEls.forEach(el => el.classList.add("inView"));
+  }
+
+  // 4. Floating Back-to-Top Button
+  const topBtn = document.getElementById("backToTopBtn");
+  if (topBtn) {
+    window.addEventListener("scroll", () => {
+      topBtn.classList.toggle("visible", window.scrollY > 420);
+    }, { passive: true });
+    topBtn.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+})();
+// KAAMNEAR_PRO_UI_END
+
+// KAAMNEAR_ADMIN_NOTIFY_START
+let adminPendingUnsub = null;
+let adminPendingIds = new Set();
+let adminFirstSnap = true;
+
+async function notifyAdminNewProvider(providerData) {
+  for (const base of PAYMENT_API_BASES) {
+    try {
+      const res = await fetch(`${base}/api/notify-admin-provider`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: providerData.name,
+          category: providerData.category,
+          phone: providerData.phone,
+          email: providerData.email || "",
+          city: providerData.city,
+          state: providerData.state,
+          pincode: providerData.pincode,
+          upiId: providerData.upiId || "",
+          price: providerData.price,
+          description: providerData.description
+        })
+      });
+      if (res.ok) break;
+    } catch {}
+  }
+}
+
+function stopAdminProviderListener() {
+  if (adminPendingUnsub) {
+    adminPendingUnsub();
+    adminPendingUnsub = null;
+  }
+  adminPendingIds = new Set();
+  adminFirstSnap = true;
+}
+
+function startAdminProviderListener() {
+  if (!currentUser || !isAdmin || !db) return;
+  stopAdminProviderListener();
+
+  const q = query(
+    collection(db, "providers"),
+    where("status", "==", "pending"),
+    limit(50)
+  );
+
+  adminPendingUnsub = onSnapshot(q, snap => {
+    const freshIds = new Set();
+    snap.docs.forEach(d => {
+      freshIds.add(d.id);
+      if (!adminFirstSnap && !adminPendingIds.has(d.id)) {
+        const p = d.data();
+        pushAppNotification({
+          title: "🆕 नया Partner Application!",
+          body: `${p.name} (${p.category}, ${p.city}) — Call: ${p.phone}`,
+          targetPage: "admin"
+        });
+      }
+    });
+    adminPendingIds = freshIds;
+    adminFirstSnap = false;
+    if (currentPage === "admin") loadAdminDashboard();
+  }, err => console.warn("Admin live listener error:", err));
+}
+
+function renderProviderAdminMessages(profile) {
+  const box = $("providerAdminInbox");
+  if (!box) return;
+  const msgs = Array.isArray(profile?.adminMessages) ? profile.adminMessages : [];
+  if (!msgs.length) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  box.classList.remove("hidden");
+  box.innerHTML = `
+    <div class="card adminInboxCard">
+      <h3 style="margin:0 0 8px">📩 Admin Messages</h3>
+      ${msgs.slice(-5).reverse().map(m => {
+        const dt = m.at ? new Date(m.at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+        return `<div class="adminMsgRow"><strong>KaamNear Admin</strong> <small class="muted">${dt}</small><p style="margin:4px 0 0">${escapeHTML(m.text)}</p></div>`;
+      }).join("")}
+    </div>`;
+}
+
+document.addEventListener("click", async event => {
+  const msgBtn = event.target.closest("[data-admin-msg]");
+  if (!msgBtn || !currentUser || !isAdmin) return;
+
+  const provId = msgBtn.dataset.adminMsg;
+  const provName = msgBtn.dataset.adminMsgName || "Partner";
+  const provPhone = msgBtn.dataset.adminMsgPhone || "";
+  const text = prompt(`${provName} को भेजने के लिए मैसेज लिखें (यह उनके Partner Hub में दिखेगा):`);
+  if (!text || !text.trim()) return;
+
+  msgBtn.disabled = true;
+  try {
+    await updateDoc(doc(db, "providers", provId), {
+      adminMessages: arrayUnion({
+        text: text.trim(),
+        from: "KaamNear Admin",
+        at: Date.now()
+      })
+    });
+    notify(`✅ ${provName} को मैसेज भेज दिया गया!`);
+    if (provPhone && confirm("क्या यही मैसेज WhatsApp पर भी खोलकर भेजना चाहते हैं?")) {
+      window.open(`https://wa.me/91${provPhone}?text=${encodeURIComponent(text.trim())}`, "_blank", "noopener");
+    }
+    await loadAdminDashboard();
+  } catch (err) {
+    handleError(err);
+  } finally {
+    msgBtn.disabled = false;
+  }
+});
+// KAAMNEAR_ADMIN_NOTIFY_END

@@ -14,10 +14,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=202606">
+    <link rel="stylesheet" href="style.css?v=202608">
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-    <script type="module" src="app.js?v=202606"></script>
+    <script type="module" src="app.js?v=202608"></script>
 </head>
 
 <body>
@@ -108,21 +108,38 @@
     <main>
 
         <!-- HOME PAGE -->
+                <!-- HOME PAGE (PREMIUM ANIMATED UI) -->
         <section id="homePage" class="page">
-            <div class="hero">
-                <div class="heroInner">
-                    <div class="pill"><span class="livePulseDot"></span> India's Smart 3D Local Service Network</div>
-                    <h1>Har Kaam Ke Liye<br><span>KaamNear Hai!</span></h1>
-                    <p>Auto &amp; Manual 3D Location, Real-Time Alerts, Live Tracking, In-App Chat, Razorpay &amp; Direct UPI.</p>
+            <div class="hero proHero">
+                <div class="heroAura auraLeft" aria-hidden="true"></div>
+                <div class="heroAura auraRight" aria-hidden="true"></div>
 
-                    <form id="searchForm" class="searchBox">
+                <div class="heroInner">
+                    <div class="pill revealUp">
+                        <span class="livePulseDot"></span>
+                        भारत का भरोसेमंद लोकल सर्विस प्लेटफॉर्म
+                    </div>
+
+                    <h1 class="heroHeadline revealUp">
+                        घर का हर काम आसान,<br>
+                        बुक करें एक्सपर्ट
+                        <span class="wordRotatorWrap">
+                            <span id="animatedWord" class="animatedWord">Electrician</span>
+                        </span>
+                    </h1>
+
+                    <p class="heroSubtext revealUp">
+                        आपके शहर के वेरिफाइड प्रोफेशनल्स — समय पर सर्विस, साफ़ कीमत और सुरक्षित बुकिंग।
+                    </p>
+
+                    <form id="searchForm" class="searchBox glassSearch revealUp">
                         <div class="searchInputWrap">
                             <span class="searchIcon">🔍</span>
-                            <input id="locationSearch" type="text" placeholder="City, area ya 6-digit pincode likhein...">
-                            <button id="voiceSearchBtn" class="voiceBtn" type="button" title="Bolkar Search Karein">🎤</button>
+                            <input id="locationSearch" type="text" placeholder="शहर, एरिया या 6-digit पिनकोड लिखें...">
+                            <button id="voiceSearchBtn" class="voiceBtn" type="button" title="बोलकर सर्च करें">🎤</button>
                         </div>
-                        <button id="detectLocBtn" class="btn outline small locBtn" type="button" title="Auto GPS Location">📍 Auto GPS</button>
-                        <button id="homeMapPickBtn" class="btn outline small locBtn" type="button" title="Manual 3D Map Pin">🗺️ Pick Pin</button>
+                        <button id="detectLocBtn" class="btn outline small locBtn" type="button" title="Auto GPS Location">📍 Near Me</button>
+                        <button id="homeMapPickBtn" class="btn outline small locBtn" type="button" title="Manual 3D Map Pin">🗺️ Map Pin</button>
 
                         <select id="categorySearch">
                             <option value="">All Services</option>
@@ -140,44 +157,82 @@
                         <button class="btn searchSubmitBtn" type="submit">Search</button>
                     </form>
 
-                    <div class="promoRibbon">
-                        <span>🎟️ Offers: Use <strong>FIRST50</strong> (₹50 OFF) • <strong>KAAM10</strong> (10% OFF) • <strong>WELCOME100</strong> (₹100 OFF on ₹499+)</span>
+                    <!-- 1-Tap Popular Quick Chips -->
+                    <div class="trendingBar revealUp">
+                        <span class="trendingLabel">Popular:</span>
+                        <button type="button" class="trendChip" data-quick-cat="AC Repair">❄️ AC Service</button>
+                        <button type="button" class="trendChip" data-quick-cat="Electrician">⚡ Fan &amp; Wiring</button>
+                        <button type="button" class="trendChip" data-quick-cat="Plumber">🔧 Tap &amp; Pipe</button>
+                        <button type="button" class="trendChip" data-quick-cat="Cleaning">🧹 Home Cleaning</button>
+                        <button type="button" class="trendChip" data-quick-cat="Appliance Repair">🛠️ Appliances</button>
                     </div>
 
-                    <div class="trustRow">
-                        <span>🛡️ Verified Pros</span>
-                        <span>🛰️ 3D Live Tracking</span>
-                        <span>🔔 Instant Alerts</span>
-                        <span>💬 Live Chat</span>
-                        <span>🔐 OTP Verified</span>
+                    <!-- Clean Trust Strip -->
+                    <div class="trustGrid revealUp">
+                        <div class="trustItem"><span>✅</span> Verified Experts</div>
+                        <div class="trustItem"><span>⏱️</span> On-Time Visit</div>
+                        <div class="trustItem"><span>🔐</span> OTP Safe Service</div>
+                        <div class="trustItem"><span>💳</span> Secure UPI &amp; Online Pay</div>
                     </div>
                 </div>
             </div>
 
             <div class="container">
-                <div class="sectionHead">
+                <div class="sectionHead revealOnScroll">
                     <h2>Explore Services</h2>
-                    <p>Ek click mein apni zaroorat ka verified expert chunein.</p>
+                    <p>एक क्लिक में अपनी ज़रूरत का भरोसेमंद प्रोफेशनल चुनें।</p>
                 </div>
 
-                <div class="serviceGrid">
-                    <button class="service" data-service="Electrician"><div class="srvIcon srvYellow">⚡</div><span>Electrician</span></button>
-                    <button class="service" data-service="Plumber"><div class="srvIcon srvBlue">🔧</div><span>Plumber</span></button>
-                    <button class="service" data-service="AC Repair"><div class="srvIcon srvCyan">❄️</div><span>AC Repair</span></button>
-                    <button class="service" data-service="Mobile Repair"><div class="srvIcon srvPurple">📱</div><span>Mobile Repair</span></button>
-                    <button class="service" data-service="Carpenter"><div class="srvIcon srvAmber">🪚</div><span>Carpenter</span></button>
-                    <button class="service" data-service="Painter"><div class="srvIcon srvPink">🎨</div><span>Painter</span></button>
-                    <button class="service" data-service="Cleaning"><div class="srvIcon srvGreen">🧹</div><span>Cleaning</span></button>
-                    <button class="service" data-service="Appliance Repair"><div class="srvIcon srvIndigo">🛠️</div><span>Appliances</span></button>
+                <div class="serviceGrid revealOnScroll">
+                    <button class="service proService" data-service="Electrician">
+                        <div class="srvIcon srvYellow">⚡</div>
+                        <span>Electrician</span>
+                        <small>Wiring, Fan &amp; MCB</small>
+                    </button>
+                    <button class="service proService" data-service="Plumber">
+                        <div class="srvIcon srvBlue">🔧</div>
+                        <span>Plumber</span>
+                        <small>Tap, Tank &amp; Leakage</small>
+                    </button>
+                    <button class="service proService" data-service="AC Repair">
+                        <div class="srvIcon srvCyan">❄️</div>
+                        <span>AC Repair</span>
+                        <small>Service &amp; Gas Refill</small>
+                    </button>
+                    <button class="service proService" data-service="Mobile Repair">
+                        <div class="srvIcon srvPurple">📱</div>
+                        <span>Mobile Repair</span>
+                        <small>Screen &amp; Battery Fix</small>
+                    </button>
+                    <button class="service proService" data-service="Carpenter">
+                        <div class="srvIcon srvAmber">🪚</div>
+                        <span>Carpenter</span>
+                        <small>Door, Lock &amp; Furniture</small>
+                    </button>
+                    <button class="service proService" data-service="Painter">
+                        <div class="srvIcon srvPink">🎨</div>
+                        <span>Painter</span>
+                        <small>Wall &amp; Home Painting</small>
+                    </button>
+                    <button class="service proService" data-service="Cleaning">
+                        <div class="srvIcon srvGreen">🧹</div>
+                        <span>Cleaning</span>
+                        <small>Deep Home &amp; Sofa</small>
+                    </button>
+                    <button class="service proService" data-service="Appliance Repair">
+                        <div class="srvIcon srvIndigo">🛠️</div>
+                        <span>Appliances</span>
+                        <small>Fridge, TV &amp; Washer</small>
+                    </button>
                 </div>
 
-                <div class="sectionHead flexBetween">
+                <div id="resultsAnchor" class="sectionHead flexBetween revealOnScroll">
                     <div>
                         <h2>Available Professionals</h2>
-                        <p id="searchInfo">Search your city or use 3D Map to find professionals.</p>
+                        <p id="searchInfo">अपना शहर चुनें या पास के वेरिफाइड प्रोफेशनल खोजें।</p>
                     </div>
                     <div class="filterBar">
-                        <input id="quickKeyword" class="quickFilterInput" type="search" placeholder="Filter by name / skill...">
+                        <input id="quickKeyword" class="quickFilterInput" type="search" placeholder="नाम या काम से फ़िल्टर करें...">
                         <button id="toggle3dMapBtn" class="btn small outline" type="button">🗺️ 3D Map View</button>
                         <button id="savedFilterBtn" class="btn small outline" type="button">🤍 Saved (0)</button>
                         <select id="sortProviders" class="sortSelect" aria-label="Sort professionals">
@@ -193,17 +248,55 @@
                 <!-- HOME 3D EXPLORER MAP -->
                 <div id="homeMapWrap" class="mapCard hidden">
                     <div class="mapToolbar">
-                        <strong>🌐 Live 3D Professionals Map</strong>
+                        <strong>🌐 Nearby Professionals Map</strong>
                         <div class="mapToolbarBtns">
                             <button id="homeMapPitchBtn" class="btn small outline" type="button">3D Tilt</button>
                             <button id="homeMapCenterBtn" class="btn small outline" type="button">📍 My GPS</button>
                         </div>
                     </div>
                     <div id="home3dMap" class="mapCanvas"></div>
-                    <p class="muted mapHint">Tip: Right-click drag ya do ungliyon se 3D map ko rotate aur tilt kar sakte ho.</p>
+                    <p class="muted mapHint">टिप: मैप को ज़ूम या रोटेट करके अपने आस-पास के प्रोफेशनल्स देख सकते हैं।</p>
                 </div>
 
                 <div id="providerGrid" class="cards"></div>
+
+                <!-- 3-STEP HOW IT WORKS SECTION -->
+                <div class="howItWorksSection revealOnScroll">
+                    <div class="sectionHead" style="text-align:center">
+                        <h2>KaamNear कैसे काम करता है?</h2>
+                        <p>सिर्फ़ 3 आसान स्टेप्स में भरोसेमंद सर्विस आपके घर पर।</p>
+                    </div>
+                    <div class="stepsGrid">
+                        <div class="stepCard">
+                            <div class="stepNum">01</div>
+                            <div class="stepEmoji">📍</div>
+                            <h3>सर्विस और लोकेशन चुनें</h3>
+                            <p>अपना शहर या पिनकोड डालकर अपने पास के वेरिफाइड प्रोफेशनल्स देखें।</p>
+                        </div>
+                        <div class="stepCard">
+                            <div class="stepNum">02</div>
+                            <div class="stepEmoji">📅</div>
+                            <h3>आसान बुकिंग करें</h3>
+                            <p>अपनी पसंद का टाइम स्लॉट चुनें और तुरंत बुकिंग कन्फर्म करें।</p>
+                        </div>
+                        <div class="stepCard">
+                            <div class="stepNum">03</div>
+                            <div class="stepEmoji">🛡️</div>
+                            <h3>सुरक्षित सर्विस पाएँ</h3>
+                            <p>OTP वेरिफिकेशन के साथ सुरक्षित काम करवाएँ और UPI या ऑनलाइन पेमेंट करें।</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PARTNER CTA BANNER -->
+                <div class="partnerCta revealOnScroll">
+                    <div class="partnerCtaText">
+                        <span class="ctaTag">KaamNear Partner Program</span>
+                        <h2>क्या आप एक कुशल टेक्नीशियन या सर्विस प्रोवाइडर हैं?</h2>
+                        <p>KaamNear से जुड़ें, अपने एरिया के सीधे कस्टमर्स पाएँ और बिना किसी झंझट के अपनी कमाई बढ़ाएँ।</p>
+                    </div>
+                    <button class="btn partnerCtaBtn" type="button" data-page="provider">Partner बनें →</button>
+                </div>
             </div>
         </section>
 
@@ -243,7 +336,7 @@
                                 <div class="fcIcon">💳</div>
                                 <div>
                                     <strong>Razorpay &amp; Direct UPI Verified</strong>
-                                    <small>🎟️ Save ₹50 with FIRST50 • Instant Receipt</small>
+                                    <small>🔒 100% Secure Checkout • Instant Digital Receipt</small>
                                 </div>
                             </div>
                         </div>
@@ -474,6 +567,7 @@
                 </div>
 
                 <div id="providerStatus" class="notice"></div>
+                <div id="providerAdminInbox" class="hidden"></div>
 
                 <!-- Partner Earnings & Performance Dashboard -->
                 <div id="partnerStatsRow" class="bentoStats hidden">
@@ -595,6 +689,12 @@
                 <div id="pendingProviders" class="cards"></div>
 
                 <div class="sectionHead">
+                    <h2>All Registered Partners (Full Profiles)</h2>
+                    <p>सभी रजिस्टर्ड पार्टनर्स की प्रोफाइल, मोबाइल नंबर, ईमेल देखें और सीधा मैसेज भेजें।</p>
+                </div>
+                <div id="allAdminProviders" class="cards"></div>
+
+                <div class="sectionHead">
                     <h2>Recent Customer Bookings</h2>
                 </div>
                 <div id="adminBookings" class="cards"></div>
@@ -698,13 +798,7 @@
                 <label>Problem Description</label>
                 <textarea name="note" rows="2" required placeholder="Jaise: Split AC cooling nahi kar raha hai"></textarea>
 
-                <!-- Promo / Coupon Box -->
-                <label>Have a Promo Code? (Try: FIRST50 / KAAM10)</label>
-                <div class="couponRow">
-                    <input id="couponInput" type="text" placeholder="Enter coupon code" style="text-transform:uppercase">
-                    <button id="applyCouponBtn" class="btn small outline" type="button">Apply</button>
-                </div>
-                <small id="couponFeedback" class="muted"></small>
+                <div class="hidden"><input id="couponInput" type="text"><button id="applyCouponBtn" type="button"></button><small id="couponFeedback"></small></div>
 
                 <div class="billSummary">
                     <div><span>Service Charge</span><strong id="billSubtotal">₹0</strong></div>
@@ -845,6 +939,7 @@
         <small>© 2026 KaamNear. All rights reserved.</small>
     </footer>
 
+    <button id="backToTopBtn" class="backToTop" type="button" title="ऊपर जाएँ">↑</button>
 </body>
 
 </html>
