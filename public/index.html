@@ -14,10 +14,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=202610">
+    <link rel="stylesheet" href="style.css?v=202611">
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-    <script type="module" src="app.js?v=202610"></script>
+    <script type="module" src="app.js?v=202611"></script>
 </head>
 
 <body>
@@ -609,6 +609,8 @@
                     </div>
                 </div>
 
+                <div id="partnerWithdrawBox" class="hidden"></div>
+
                 <div id="liveShareBanner" class="liveBanner hidden">
                     <span>📡 Live GPS ON — Customer aapko 3D Map par live track kar raha hai!</span>
                     <button id="stopAllTrackingBtn" class="btn small outline" type="button">Stop Sharing</button>
@@ -702,6 +704,12 @@
                 <p>Manage approvals, bookings, live tracking and online payment revenue.</p>
 
                 <div id="adminStats" class="stats"></div>
+
+                <div class="sectionHead">
+                    <h2>Partner Withdrawal Requests</h2>
+                    <p>पार्टनर्स की निकासी रिक्वेस्ट देखें और UPI/ऑनलाइन भेजकर Mark Paid करें।</p>
+                </div>
+                <div id="adminWithdrawals" class="cards"></div>
 
                 <div class="sectionHead">
                     <h2>Pending Provider Approvals</h2>

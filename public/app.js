@@ -4062,3 +4062,257 @@ function renderProfileServiceAccounts() {
     </div>`;
 }
 // KAAMNEAR_SERVICE_ACCOUNTS_END
+
+// KAAMNEAR_WITHDRAW_SYSTEM_START
+let partnerWithdrawalsList = [];
+let partnerWithdrawalsUnsub = null;
+
+function computePartnerEarningsSummary() {
+  const earnedTotal = partnerJobsList
+    .filter(j => j.status === "completed" || j.paymentStatus === "paid")
+    .reduce((sum, j) => sum + Number(j.priceEstimate || 0), 0);
+
+  const withdrawnOrPending = partnerWithdrawalsList
+    .filter(w => ["pending", "paid", "approved"].includes(w.status))
+    .reduce((sum, w) => sum + Number(w.amount || 0), 0);
+
+  const availableBalance = Math.max(0, earnedTotal - withdrawnOrPending);
+  return { earnedTotal, withdrawnOrPending, availableBalance };
+}
+
+function startPartnerWithdrawalsListener() {
+  if (!currentUser || !db) return;
+  if (partnerWithdrawalsUnsub) {
+    partnerWithdrawalsUnsub();
+    partnerWithdrawalsUnsub = null;
+  }
+
+  const wq = query(
+    collection(db, "withdrawals"),
+    where("providerId", "==", currentUser.uid),
+    limit(30)
+  );
+
+  partnerWithdrawalsUnsub = onSnapshot(wq, snap => {
+    partnerWithdrawalsList = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    partnerWithdrawalsList.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+    if (currentPage === "provider") {
+      renderPartnerStatsUI();
+      renderWithdrawPanelUI();
+    }
+  }, err => console.warn("Withdrawals listener error:", err));
+}
+
+function renderWithdrawPanelUI() {
+  const box = $("partnerWithdrawBox");
+  if (!box || !currentUser || !partnerProfile || partnerProfile.status !== "approved") {
+    box?.classList.add("hidden");
+    return;
+  }
+
+  box.classList.remove("hidden");
+  const { earnedTotal, withdrawnOrPending, availableBalance } = computePartnerEarningsSummary();
+  const savedUpi = partnerProfile.upiId || "";
+
+  const historyHtml = partnerWithdrawalsList.length
+    ? partnerWithdrawalsList.slice(0, 6).map(w => {
+        const st = w.status || "pending";
+        const badgeCls = st === "paid" || st === "approved" ? "paid" : st === "rejected" ? "rejected" : "pending";
+        const label = st === "paid" || st === "approved" ? "PAID" : st === "rejected" ? "REJECTED" : "PENDING";
+        return `
+          <div class="withdrawRowItem">
+            <div>
+              <strong>₹${escapeHTML(w.amount || 0)}</strong>
+              <small class="muted"> • ${escapeHTML(w.upiId || "")}</small>
+            </div>
+            <span class="payBadge ${badgeCls}">${label}</span>
+          </div>`;
+      }).join("")
+    : `<p class="muted" style="margin:8px 0 0;font-size:13px">अभी तक कोई विड्रॉ रिक्वेस्ट नहीं की गई है।</p>`;
+
+  box.innerHTML = `
+    <div class="card withdrawCardPro">
+      <div class="withdrawTopFlex">
+        <div>
+          <span class="roleBadge">Instant Payout Request</span>
+          <h3 style="margin:6px 0 2px">💸 Withdraw Earnings</h3>
+          <p class="muted" style="margin:0;font-size:13px">कुल कमाई: <strong>₹${earnedTotal.toLocaleString("en-IN")}</strong> • निकाला/पेंडिंग: <strong>₹${withdrawnOrPending.toLocaleString("en-IN")}</strong></p>
+        </div>
+        <div class="withdrawAvailBox">
+          <small>निकालने योग्य बैलेंस</small>
+          <strong>₹${availableBalance.toLocaleString("en-IN")}</strong>
+        </div>
+      </div>
+
+      <div class="withdrawFormRow">
+        <input id="withdrawAmountInput" type="number" min="1" max="${Math.max(1, availableBalance)}" value="${availableBalance > 0 ? availableBalance : ""}" placeholder="रकम (₹)">
+        <input id="withdrawUpiInput" type="text" value="${escapeHTML(savedUpi)}" placeholder="अपनी UPI ID डालें (जैसे: name@okaxis)">
+        <button id="submitWithdrawBtn" class="btn small" type="button" ${availableBalance <= 0 ? "disabled" : ""}>Withdraw</button>
+      </div>
+
+      <div class="withdrawHistoryWrap">
+        <strong style="font-size:13px">हाल की Withdraw Requests</strong>
+        ${historyHtml}
+      </div>
+    </div>`;
+}
+
+if (typeof renderPartnerStatsUI === "function") {
+  const origRenderPartnerStatsUI = renderPartnerStatsUI;
+  renderPartnerStatsUI = function () {
+    origRenderPartnerStatsUI();
+    if (!partnerProfile || partnerProfile.status !== "approved") {
+      $("partnerWithdrawBox")?.classList.add("hidden");
+      return;
+    }
+    const { earnedTotal, availableBalance } = computePartnerEarningsSummary();
+    if ($("pStatEarnings")) {
+      $("pStatEarnings").textContent = `₹${earnedTotal.toLocaleString("en-IN")} (Avail ₹${availableBalance.toLocaleString("en-IN")})`;
+    }
+    renderWithdrawPanelUI();
+  };
+}
+
+if (typeof loadProviderProfile === "function") {
+  const origLoadProviderProfile = loadProviderProfile;
+  loadProviderProfile = async function () {
+    await origLoadProviderProfile();
+    if (currentUser && partnerProfile && partnerProfile.status === "approved") {
+      startPartnerWithdrawalsListener();
+      renderWithdrawPanelUI();
+    } else {
+      $("partnerWithdrawBox")?.classList.add("hidden");
+    }
+  };
+}
+
+if (typeof loadAdminDashboard === "function") {
+  const origLoadAdminDashboard = loadAdminDashboard;
+  loadAdminDashboard = async function () {
+    await origLoadAdminDashboard();
+    if (!currentUser || !isAdmin || !$("adminWithdrawals")) return;
+
+    $("adminWithdrawals").textContent = "Loading payout requests...";
+    try {
+      const wSnap = await getDocs(query(collection(db, "withdrawals"), limit(100)));
+      const list = wSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+
+      $("adminWithdrawals").innerHTML = list.length
+        ? list.map(w => {
+            const st = w.status || "pending";
+            const badgeCls = st === "paid" || st === "approved" ? "paid" : st === "rejected" ? "rejected" : "pending";
+            const phone10 = cleanIndianPhone(w.phone);
+            const upiPayLink = w.upiId
+              ? `upi://pay?pa=${encodeURIComponent(w.upiId)}&pn=${encodeURIComponent(w.providerName || "Partner")}&am=${encodeURIComponent(w.amount || 0)}&cu=INR&tn=${encodeURIComponent("KaamNear Payout")}`
+              : "";
+            return `
+              <article class="card">
+                <div class="cardTop">
+                  <div>
+                    <h3>₹${escapeHTML(w.amount || 0)} — ${escapeHTML(w.providerName || "Partner")}</h3>
+                    <p class="muted" style="margin:4px 0 0">UPI: <strong>${escapeHTML(w.upiId || "N/A")}</strong> • 📞 ${escapeHTML(w.phone || "N/A")}</p>
+                  </div>
+                  <span class="payBadge ${badgeCls}">${escapeHTML(st.toUpperCase())}</span>
+                </div>
+                <div class="cardActions">
+                  ${st === "pending" ? `<button class="btn small" type="button" data-withdraw-action="${escapeHTML(w.id)}" data-withdraw-status="paid">✅ Mark Paid</button>` : ""}
+                  ${st === "pending" ? `<button class="btn small outline" type="button" data-withdraw-action="${escapeHTML(w.id)}" data-withdraw-status="rejected">❌ Reject</button>` : ""}
+                  ${upiPayLink ? `<a class="btn small outline linkBtn" href="${upiPayLink}">💳 Pay via UPI App</a>` : ""}
+                  ${phone10 ? `<a class="btn small whatsappBtn linkBtn" target="_blank" rel="noopener" href="https://wa.me/91${phone10}?text=${encodeURIComponent(`Namaste ${w.providerName}, aapki ₹${w.amount} KaamNear withdrawal payment bhej di gayi hai.`)}">WhatsApp</a>` : ""}
+                </div>
+              </article>`;
+          }).join("")
+        : "<p>अभी कोई withdrawal request नहीं है।</p>";
+    } catch (err) {
+      handleError(err);
+    }
+  };
+}
+
+document.addEventListener("click", async event => {
+  const submitBtn = event.target.closest("#submitWithdrawBtn");
+  if (submitBtn) {
+    if (!currentUser || !partnerProfile) return;
+    const amt = Number($("withdrawAmountInput")?.value || 0);
+    const upi = ($("withdrawUpiInput")?.value || "").trim();
+    const { availableBalance } = computePartnerEarningsSummary();
+
+    if (!amt || amt <= 0) {
+      notify("कृपया सही रकम (₹) डालें।");
+      return;
+    }
+    if (amt > availableBalance) {
+      notify(`आपके पास अधिकतम ₹${availableBalance} निकालने के लिए उपलब्ध हैं।`);
+      return;
+    }
+    if (!upi || !upi.includes("@")) {
+      notify("कृपया सही UPI ID डालें (जैसे: 9876543210@ybl)।");
+      return;
+    }
+
+    submitBtn.disabled = true;
+    try {
+      await addDoc(collection(db, "withdrawals"), {
+        providerId: currentUser.uid,
+        providerName: partnerProfile.name || getEffectiveName(),
+        phone: partnerProfile.phone || userProfile?.phone || "",
+        email: currentUser.email || "",
+        upiId: upi,
+        amount: amt,
+        status: "pending",
+        createdAt: serverTimestamp()
+      });
+
+      if (upi !== (partnerProfile.upiId || "")) {
+        await updateDoc(doc(db, "providers", currentUser.uid), { upiId: upi }).catch(() => {});
+        partnerProfile.upiId = upi;
+      }
+
+      notify(`✅ ₹${amt} की Withdraw Request भेज दी गई है!`);
+      if (typeof notifyAdminNewProvider === "function") {
+        notifyAdminNewProvider({
+          name: `${partnerProfile.name || "Partner"} (WITHDRAW ₹${amt})`,
+          category: partnerProfile.category || "Payout",
+          phone: partnerProfile.phone || "",
+          email: currentUser.email || "",
+          city: partnerProfile.city || "",
+          state: partnerProfile.state || "",
+          pincode: partnerProfile.pincode || "",
+          upiId: upi,
+          price: amt,
+          description: `Withdrawal request of ₹${amt} to UPI ${upi}`
+        });
+      }
+    } catch (err) {
+      handleError(err);
+    } finally {
+      submitBtn.disabled = false;
+    }
+    return;
+  }
+
+  const actBtn = event.target.closest("[data-withdraw-action]");
+  if (actBtn) {
+    if (!currentUser || !isAdmin) return;
+    const wId = actBtn.dataset.withdrawAction;
+    const nextSt = actBtn.dataset.withdrawStatus;
+    if (!["paid", "rejected"].includes(nextSt)) return;
+
+    actBtn.disabled = true;
+    try {
+      await updateDoc(doc(db, "withdrawals", wId), {
+        status: nextSt,
+        processedAt: serverTimestamp(),
+        processedBy: currentUser.uid
+      });
+      notify(`Withdrawal ${nextSt.toUpperCase()} हो गया!`);
+      await loadAdminDashboard();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      actBtn.disabled = false;
+    }
+  }
+});
+// KAAMNEAR_WITHDRAW_SYSTEM_END
