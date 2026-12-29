@@ -22,6 +22,7 @@ import {
   setDoc,
   addDoc,
   updateDoc,
+  onSnapshot,
   increment,
   query,
   where,
@@ -31,7 +32,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 // ==================================
-// 1. FIREBASE & RAZORPAY CONFIG
+// 1. CONFIG & STATE
 // ==================================
 
 const firebaseConfig = {
@@ -54,6 +55,10 @@ const PAYMENT_API_BASES = (
     ? [location.origin]
     : ["https://kaamnear.onrender.com", "https://api-bot-o1by.onrender.com"];
 
+// Free 3D Vector Map Style (No API Key Required)
+const MAP_3D_STYLE = "https://tiles.openfreemap.org/styles/liberty";
+const DEFAULT_INDIA_CENTER = [72.7647, 19.7969]; // Boisar / Mumbai region default
+
 const ready = Object.values(firebaseConfig).every(
   value => value && !String(value).startsWith("YOUR_")
 );
@@ -72,6 +77,32 @@ let bookingsCache = {};
 let savedOnlyMode = false;
 let currentPage = "home";
 let nextPage = "home";
+let userCoords = null; // { lat, lng }
+
+// Map instances & live tracking state
+let homeMap = null;
+let homeMapMarkers = [];
+let homeMap3d = true;
+
+let pickerMap = null;
+let pickerMarker = null;
+let picker3d = true;
+let pickerResult = null;
+let pickerCallback = null;
+
+let trackMap = null;
+let trackCustomerMarker = null;
+let trackProviderMarker = null;
+let trackUnsub = null;
+let track3d = true;
+let trackAutoFollow = true;
+let trackDemoTimer = null;
+let activeTrackJob = null;
+
+// Provider GPS broadcasting
+let activeShareBookingId = null;
+let geoWatchId = null;
+let lastGeoPushTs = 0;
 
 const SAVED_KEY = "kaamnear_saved_providers";
 const THEME_KEY = "kaamnear_theme";
@@ -86,6 +117,25 @@ function escapeHTML(value) {
     '"': "&quot;",
     "'": "&#39;"
   })[char]);
+}
+
+function calcDistanceKm(lat1, lng1, lat2, lng2) {
+  if ([lat1, lng1, lat2, lng2].some(v => typeof v !== "number" || Number.isNaN(v))) {
+    return null;
+  }
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1 * Math.PI / 180) *
+    Math.cos(lat2 * Math.PI / 180) *
+    Math.sin(dLng / 2) ** 2;
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+function generateOtp() {
+  return String(Math.floor(1000 + Math.random() * 9000));
 }
 
 function getProfileCacheKey(uid) {
@@ -268,7 +318,631 @@ function updateHeader() {
 }
 
 // ==================================
-// 2. USER PROFILE & PHOTO COMPRESSION
+// 2. GEOCODING & 3D MAP HELPERS
+// ==================================
+
+async function reverseGeocode(lat, lng) {
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1`
+    );
+    const data = await res.json();
+    const addr = data.address || {};
+    const city =
+      addr.city || addr.town || addr.village || addr.suburb || addr.county || "";
+    const state = addr.state || "";
+    const pincode = (addr.postcode || "").replace(/\D/g, "").slice(0, 6);
+    return {
+      lat: Number(lat),
+      lng: Number(lng),
+      address: data.display_name || `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+      city,
+      state,
+      pincode
+    };
+  } catch {
+    return {
+      lat: Number(lat),
+      lng: Number(lng),
+      address: `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`,
+      city: "",
+      state: "",
+      pincode: ""
+    };
+  }
+}
+
+async function forwardGeocode(queryText) {
+  const res = await fetch(
+    `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(queryText)}`
+  );
+  const items = await res.json();
+  if (!items || !items.length) return null;
+  const hit = items[0];
+  return reverseGeocode(Number(hit.lat), Number(hit.lon));
+}
+
+function getBrowserGps() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("Browser mein GPS location support nahi hai."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      () => reject(new Error("Location permission allow karein.")),
+      { enableHighAccuracy: true, timeout: 12000 }
+    );
+  });
+}
+
+function createPinElement(emoji, bgClass = "pinBlue") {
+  const el = document.createElement("div");
+  el.className = `mapPin ${bgClass}`;
+  el.innerHTML = `<span>${emoji}</span>`;
+  return el;
+}
+
+// --- 2A. 3D LOCATION PICKER (AUTO + MANUAL) ---
+
+function openLocationPicker({ initialLat, initialLng, onConfirm }) {
+  if (!window.maplibregl) {
+    notify("3D Map library load nahi hui. Internet check karo.");
+    return;
+  }
+
+  pickerCallback = onConfirm;
+  const startLng = Number(initialLng) || userCoords?.lng || DEFAULT_INDIA_CENTER[0];
+  const startLat = Number(initialLat) || userCoords?.lat || DEFAULT_INDIA_CENTER[1];
+
+  $("locationPickerDialog").showModal();
+
+  setTimeout(() => {
+    if (!pickerMap) {
+      pickerMap = new maplibregl.Map({
+        container: "pickerMap",
+        style: MAP_3D_STYLE,
+        center: [startLng, startLat],
+        zoom: 15.5,
+        pitch: 55,
+        bearing: -15,
+        antialias: true
+      });
+      pickerMap.addControl(new maplibregl.NavigationControl(), "top-right");
+
+      pickerMarker = new maplibregl.Marker({
+        element: createPinElement("📍", "pinBlue"),
+        draggable: true
+      })
+        .setLngLat([startLng, startLat])
+        .addTo(pickerMap);
+
+      pickerMarker.on("dragend", async () => {
+        const pos = pickerMarker.getLngLat();
+        await updatePickerSelection(pos.lat, pos.lng);
+      });
+
+      pickerMap.on("click", async e => {
+        pickerMarker.setLngLat([e.lngLat.lng, e.lngLat.lat]);
+        await updatePickerSelection(e.lngLat.lat, e.lngLat.lng);
+      });
+    } else {
+      pickerMap.resize();
+      pickerMap.flyTo({ center: [startLng, startLat], zoom: 15.5, pitch: picker3d ? 55 : 0 });
+      pickerMarker.setLngLat([startLng, startLat]);
+    }
+
+    updatePickerSelection(startLat, startLng);
+  }, 120);
+}
+
+async function updatePickerSelection(lat, lng) {
+  $("pickerSelectedAddr").textContent = "Address fetch ho raha hai...";
+  $("pickerSelectedCoords").textContent = `Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`;
+  pickerResult = await reverseGeocode(lat, lng);
+  $("pickerSelectedAddr").textContent = pickerResult.address;
+  $("pickerSelectedCoords").textContent =
+    `Lat: ${pickerResult.lat.toFixed(5)} | Lng: ${pickerResult.lng.toFixed(5)}` +
+    (pickerResult.pincode ? ` | PIN: ${pickerResult.pincode}` : "");
+}
+
+$("pickerAutoGpsBtn")?.addEventListener("click", async () => {
+  const btn = $("pickerAutoGpsBtn");
+  btn.disabled = true;
+  btn.textContent = "Locating...";
+  try {
+    const pos = await getBrowserGps();
+    userCoords = pos;
+    if (pickerMap && pickerMarker) {
+      pickerMarker.setLngLat([pos.lng, pos.lat]);
+      pickerMap.flyTo({ center: [pos.lng, pos.lat], zoom: 16.5, pitch: picker3d ? 58 : 0 });
+    }
+    await updatePickerSelection(pos.lat, pos.lng);
+    notify("Auto GPS location set ho gayi!");
+  } catch (err) {
+    handleError(err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🎯 Auto GPS";
+  }
+});
+
+$("pickerSearchBtn")?.addEventListener("click", async () => {
+  const q = $("pickerSearchInput").value.trim();
+  if (!q) return;
+  const btn = $("pickerSearchBtn");
+  btn.disabled = true;
+  try {
+    const loc = await forwardGeocode(q);
+    if (!loc) {
+      notify("Location nahi mili, koi aur naam ya pincode try karo.");
+      return;
+    }
+    if (pickerMap && pickerMarker) {
+      pickerMarker.setLngLat([loc.lng, loc.lat]);
+      pickerMap.flyTo({ center: [loc.lng, loc.lat], zoom: 15.5, pitch: picker3d ? 55 : 0 });
+    }
+    pickerResult = loc;
+    $("pickerSelectedAddr").textContent = loc.address;
+    $("pickerSelectedCoords").textContent = `Lat: ${loc.lat.toFixed(5)} | Lng: ${loc.lng.toFixed(5)}`;
+  } catch (err) {
+    handleError(err);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("pickerSearchInput")?.addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    $("pickerSearchBtn").click();
+  }
+});
+
+$("pickerTiltBtn")?.addEventListener("click", () => {
+  picker3d = !picker3d;
+  pickerMap?.easeTo({ pitch: picker3d ? 58 : 0, bearing: picker3d ? -18 : 0, duration: 500 });
+});
+
+$("confirmPickerBtn")?.addEventListener("click", () => {
+  if (pickerResult && typeof pickerCallback === "function") {
+    pickerCallback(pickerResult);
+  }
+  $("locationPickerDialog").close();
+});
+
+$("closePickerBtn")?.addEventListener("click", () => $("locationPickerDialog").close());
+$("cancelPickerBtn")?.addEventListener("click", () => $("locationPickerDialog").close());
+
+// --- 2B. HOME PAGE 3D EXPLORER MAP ---
+
+function ensureHome3dMap() {
+  if (!window.maplibregl) return;
+  if (!homeMap) {
+    const center = userCoords
+      ? [userCoords.lng, userCoords.lat]
+      : DEFAULT_INDIA_CENTER;
+
+    homeMap = new maplibregl.Map({
+      container: "home3dMap",
+      style: MAP_3D_STYLE,
+      center,
+      zoom: 12.5,
+      pitch: 55,
+      bearing: -15,
+      antialias: true
+    });
+    homeMap.addControl(new maplibregl.NavigationControl(), "top-right");
+  } else {
+    homeMap.resize();
+  }
+  renderHomeMapMarkers();
+}
+
+function renderHomeMapMarkers() {
+  if (!homeMap) return;
+  homeMapMarkers.forEach(m => m.remove());
+  homeMapMarkers = [];
+
+  const bounds = new maplibregl.LngLatBounds();
+  let hasPoints = false;
+
+  if (userCoords) {
+    const uMarker = new maplibregl.Marker({ element: createPinElement("🏠", "pinGreen") })
+      .setLngLat([userCoords.lng, userCoords.lat])
+      .setPopup(new maplibregl.Popup().setHTML("<strong>Aapki Location</strong>"))
+      .addTo(homeMap);
+    homeMapMarkers.push(uMarker);
+    bounds.extend([userCoords.lng, userCoords.lat]);
+    hasPoints = true;
+  }
+
+  searchResults.forEach(p => {
+    const lat = Number(p.lat);
+    const lng = Number(p.lng);
+    if (!lat || !lng) return;
+
+    const popupHtml = `
+      <div style="min-width:170px;color:#0f172a">
+        <strong>${escapeHTML(p.name)}</strong><br>
+        <small>${escapeHTML(p.category)} • ₹${escapeHTML(p.price)}</small><br>
+        <button class="btn small" style="margin-top:8px;width:100%" data-book="${escapeHTML(p.id)}">Book Now</button>
+      </div>`;
+
+    const m = new maplibregl.Marker({ element: createPinElement("🛠️", "pinBlue") })
+      .setLngLat([lng, lat])
+      .setPopup(new maplibregl.Popup({ offset: 24 }).setHTML(popupHtml))
+      .addTo(homeMap);
+
+    homeMapMarkers.push(m);
+    bounds.extend([lng, lat]);
+    hasPoints = true;
+  });
+
+  if (hasPoints && homeMapMarkers.length > 1) {
+    homeMap.fitBounds(bounds, { padding: 60, maxZoom: 15.5, pitch: homeMap3d ? 55 : 0 });
+  } else if (userCoords) {
+    homeMap.flyTo({ center: [userCoords.lng, userCoords.lat], zoom: 14.5, pitch: homeMap3d ? 55 : 0 });
+  }
+}
+
+$("toggle3dMapBtn")?.addEventListener("click", () => {
+  const wrap = $("homeMapWrap");
+  const opening = wrap.classList.contains("hidden");
+  wrap.classList.toggle("hidden", !opening);
+  $("toggle3dMapBtn").classList.toggle("activeFilter", opening);
+  if (opening) {
+    setTimeout(ensureHome3dMap, 80);
+  }
+});
+
+$("mobileMapBtn")?.addEventListener("click", () => {
+  showPage("home");
+  $("homeMapWrap").classList.remove("hidden");
+  $("toggle3dMapBtn").classList.add("activeFilter");
+  setTimeout(() => {
+    ensureHome3dMap();
+    $("homeMapWrap").scrollIntoView({ behavior: "smooth" });
+  }, 120);
+});
+
+$("homeMapPitchBtn")?.addEventListener("click", () => {
+  homeMap3d = !homeMap3d;
+  homeMap?.easeTo({ pitch: homeMap3d ? 58 : 0, bearing: homeMap3d ? -18 : 0, duration: 500 });
+});
+
+$("homeMapCenterBtn")?.addEventListener("click", async () => {
+  try {
+    userCoords = await getBrowserGps();
+    renderHomeMapMarkers();
+    renderProviders();
+    notify("3D Map aapki GPS location par center ho gaya!");
+  } catch (err) {
+    handleError(err);
+  }
+});
+
+// --- 2C. 3D REAL-TIME LIVE TRACKING MODAL ---
+
+async function fetchRoadRoute(fromLng, fromLat, toLng, toLat) {
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${fromLng},${fromLat};${toLng},${toLat}?overview=full&geometries=geojson`;
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.routes && data.routes.length) {
+      const r = data.routes[0];
+      return {
+        coords: r.geometry.coordinates,
+        distanceKm: r.distance / 1000,
+        durationMin: Math.max(1, Math.round(r.duration / 60))
+      };
+    }
+  } catch (err) {
+    console.warn("OSRM route fallback:", err);
+  }
+
+  const dist = calcDistanceKm(fromLat, fromLng, toLat, toLng) || 0;
+  return {
+    coords: [[fromLng, fromLat], [toLng, toLat]],
+    distanceKm: dist,
+    durationMin: Math.max(2, Math.round((dist / 25) * 60))
+  };
+}
+
+function drawTrackRouteLine(coords) {
+  if (!trackMap || !trackMap.isStyleLoaded()) return;
+
+  const geojson = {
+    type: "Feature",
+    geometry: { type: "LineString", coordinates: coords }
+  };
+
+  if (trackMap.getSource("live-route")) {
+    trackMap.getSource("live-route").setData(geojson);
+  } else {
+    trackMap.addSource("live-route", { type: "geojson", data: geojson });
+    trackMap.addLayer({
+      id: "live-route-casing",
+      type: "line",
+      source: "live-route",
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: { "line-color": "#ffffff", "line-width": 8, "line-opacity": 0.85 }
+    });
+    trackMap.addLayer({
+      id: "live-route-line",
+      type: "line",
+      source: "live-route",
+      layout: { "line-join": "round", "line-cap": "round" },
+      paint: { "line-color": "#2563eb", "line-width": 5 }
+    });
+  }
+}
+
+async function updateTrackingVisuals(job) {
+  activeTrackJob = job;
+
+  const custLat = Number(job.customerLat) || userCoords?.lat || DEFAULT_INDIA_CENTER[1];
+  const custLng = Number(job.customerLng) || userCoords?.lng || DEFAULT_INDIA_CENTER[0];
+
+  const live = job.providerLiveLocation;
+  const provLat = Number(live?.lat) || Number(job.providerLat) || (custLat + 0.012);
+  const provLng = Number(live?.lng) || Number(job.providerLng) || (custLng + 0.01);
+
+  $("trackOtp").textContent = job.serviceOtp || "----";
+  $("trackLiveState").textContent = job.trackingActive
+    ? "🟢 LIVE GPS ON"
+    : job.status === "completed"
+      ? "✅ Completed"
+      : "🟡 Waiting for GPS";
+
+  const phone10 = cleanIndianPhone(job.providerPhone || job.phone);
+  $("trackCallLink").href = phone10 ? `tel:+91${phone10}` : "#";
+  $("trackGmapsLink").href =
+    `https://www.google.com/maps/dir/?api=1&origin=${provLat},${provLng}&destination=${custLat},${custLng}`;
+
+  if (!trackMap) return;
+
+  if (!trackCustomerMarker) {
+    trackCustomerMarker = new maplibregl.Marker({
+      element: createPinElement("🏠", "pinGreen")
+    })
+      .setLngLat([custLng, custLat])
+      .setPopup(new maplibregl.Popup().setHTML("<strong>Service Location (Customer)</strong>"))
+      .addTo(trackMap);
+  } else {
+    trackCustomerMarker.setLngLat([custLng, custLat]);
+  }
+
+  if (!trackProviderMarker) {
+    trackProviderMarker = new maplibregl.Marker({
+      element: createPinElement("🛵", "pinLivePulse")
+    })
+      .setLngLat([provLng, provLat])
+      .setPopup(new maplibregl.Popup().setHTML(`<strong>${escapeHTML(job.providerName)} (Live)</strong>`))
+      .addTo(trackMap);
+  } else {
+    trackProviderMarker.setLngLat([provLng, provLat]);
+  }
+
+  const route = await fetchRoadRoute(provLng, provLat, custLng, custLat);
+  $("trackDistance").textContent = `${route.distanceKm.toFixed(2)} km`;
+  $("trackEta").textContent = `${route.durationMin} min`;
+
+  if (trackMap.isStyleLoaded()) {
+    drawTrackRouteLine(route.coords);
+  } else {
+    trackMap.once("load", () => drawTrackRouteLine(route.coords));
+  }
+
+  if (trackAutoFollow) {
+    const bounds = new maplibregl.LngLatBounds();
+    bounds.extend([custLng, custLat]);
+    bounds.extend([provLng, provLat]);
+    trackMap.fitBounds(bounds, {
+      padding: 75,
+      maxZoom: 16.5,
+      pitch: track3d ? 60 : 0,
+      bearing: track3d ? -20 : 0,
+      duration: 700
+    });
+  }
+}
+
+function openLiveTracking(bookingId) {
+  if (!window.maplibregl) {
+    notify("3D Map load nahi hui. Internet check karo.");
+    return;
+  }
+
+  const cached = bookingsCache[bookingId];
+  if (!cached) return;
+
+  stopDemoTracking();
+  if (trackUnsub) {
+    trackUnsub();
+    trackUnsub = null;
+  }
+
+  $("trackTitle").textContent = `🛰️ 3D Live Track — ${cached.service}`;
+  $("trackSubtitle").textContent = `Partner: ${cached.providerName} • Address: ${cached.address}`;
+  $("liveTrackDialog").showModal();
+
+  setTimeout(() => {
+    const custLat = Number(cached.customerLat) || DEFAULT_INDIA_CENTER[1];
+    const custLng = Number(cached.customerLng) || DEFAULT_INDIA_CENTER[0];
+
+    if (!trackMap) {
+      trackMap = new maplibregl.Map({
+        container: "trackMap",
+        style: MAP_3D_STYLE,
+        center: [custLng, custLat],
+        zoom: 15.5,
+        pitch: 60,
+        bearing: -20,
+        antialias: true
+      });
+      trackMap.addControl(new maplibregl.NavigationControl(), "top-right");
+    } else {
+      trackMap.resize();
+    }
+
+    updateTrackingVisuals(cached);
+
+    // Real-time Firestore listener for live coordinates
+    trackUnsub = onSnapshot(doc(db, "bookings", bookingId), snap => {
+      if (snap.exists()) {
+        const liveJob = { id: snap.id, ...snap.data() };
+        bookingsCache[bookingId] = liveJob;
+        updateTrackingVisuals(liveJob);
+      }
+    });
+  }, 120);
+}
+
+function stopDemoTracking() {
+  if (trackDemoTimer) {
+    clearInterval(trackDemoTimer);
+    trackDemoTimer = null;
+    if ($("trackDemoMoveBtn")) $("trackDemoMoveBtn").textContent = "🛵 Demo Live Move";
+  }
+}
+
+function closeLiveTracking() {
+  stopDemoTracking();
+  if (trackUnsub) {
+    trackUnsub();
+    trackUnsub = null;
+  }
+  $("liveTrackDialog").close();
+}
+
+$("closeTrackBtn")?.addEventListener("click", closeLiveTracking);
+
+$("trackTiltBtn")?.addEventListener("click", () => {
+  track3d = !track3d;
+  trackMap?.easeTo({ pitch: track3d ? 60 : 0, bearing: track3d ? -20 : 0, duration: 500 });
+});
+
+$("trackFollowBtn")?.addEventListener("click", () => {
+  trackAutoFollow = !trackAutoFollow;
+  $("trackFollowBtn").textContent = `🎯 Auto-Follow: ${trackAutoFollow ? "ON" : "OFF"}`;
+});
+
+$("trackDemoMoveBtn")?.addEventListener("click", async () => {
+  if (!activeTrackJob) return;
+  if (trackDemoTimer) {
+    stopDemoTracking();
+    return;
+  }
+
+  const custLat = Number(activeTrackJob.customerLat) || DEFAULT_INDIA_CENTER[1];
+  const custLng = Number(activeTrackJob.customerLng) || DEFAULT_INDIA_CENTER[0];
+  const startLat = Number(activeTrackJob.providerLiveLocation?.lat) || (custLat + 0.015);
+  const startLng = Number(activeTrackJob.providerLiveLocation?.lng) || (custLng + 0.012);
+
+  const route = await fetchRoadRoute(startLng, startLat, custLng, custLat);
+  const pts = route.coords;
+  if (pts.length < 2) return;
+
+  let idx = 0;
+  $("trackDemoMoveBtn").textContent = "⏹️ Stop Demo";
+  $("trackLiveState").textContent = "🟢 DEMO TRACKING LIVE";
+
+  trackDemoTimer = setInterval(() => {
+    if (idx >= pts.length) {
+      stopDemoTracking();
+      $("trackLiveState").textContent = "🎉 Partner Arrived!";
+      $("trackDistance").textContent = "0.00 km";
+      $("trackEta").textContent = "Arrived";
+      notify("Partner aapki location par pahunch gaya!");
+      return;
+    }
+
+    const [lng, lat] = pts[idx];
+    trackProviderMarker?.setLngLat([lng, lat]);
+    const remainingKm = calcDistanceKm(lat, lng, custLat, custLng) || 0;
+    $("trackDistance").textContent = `${remainingKm.toFixed(2)} km`;
+    $("trackEta").textContent = `${Math.max(1, Math.round((remainingKm / 25) * 60))} min`;
+
+    if (trackAutoFollow) {
+      trackMap?.easeTo({ center: [lng, lat], pitch: track3d ? 62 : 0, zoom: 16.2, duration: 750 });
+    }
+
+    const step = Math.max(1, Math.floor(pts.length / 22));
+    idx += step;
+  }, 800);
+});
+
+// --- 2D. PROVIDER LIVE GPS SHARING ---
+
+function stopProviderLiveSharing() {
+  if (geoWatchId !== null && navigator.geolocation) {
+    navigator.geolocation.clearWatch(geoWatchId);
+    geoWatchId = null;
+  }
+
+  if (activeShareBookingId && db) {
+    const idToStop = activeShareBookingId;
+    activeShareBookingId = null;
+    updateDoc(doc(db, "bookings", idToStop), {
+      trackingActive: false,
+      updatedAt: serverTimestamp()
+    }).catch(() => {});
+  }
+
+  $("liveShareBanner")?.classList.add("hidden");
+  if (currentPage === "provider") loadProviderJobs();
+}
+
+function startProviderLiveSharing(bookingId) {
+  if (!navigator.geolocation) {
+    notify("Aapke device mein live GPS support nahi hai.");
+    return;
+  }
+
+  stopProviderLiveSharing();
+  activeShareBookingId = bookingId;
+  lastGeoPushTs = 0;
+  $("liveShareBanner")?.classList.remove("hidden");
+
+  notify("Live GPS sharing shuru ho gayi! Customer 3D map par aapko track kar sakta hai.");
+
+  geoWatchId = navigator.geolocation.watchPosition(
+    async pos => {
+      const now = Date.now();
+      if (now - lastGeoPushTs < 4500) return;
+      lastGeoPushTs = now;
+
+      try {
+        await updateDoc(doc(db, "bookings", bookingId), {
+          trackingActive: true,
+          providerLiveLocation: {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            updatedAt: now
+          }
+        });
+      } catch (err) {
+        console.warn("Live GPS push error:", err);
+      }
+    },
+    err => {
+      handleError(err);
+      stopProviderLiveSharing();
+    },
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
+  );
+
+  loadProviderJobs();
+}
+
+$("stopAllTrackingBtn")?.addEventListener("click", () => {
+  stopProviderLiveSharing();
+  notify("Live location sharing band kar di gayi.");
+});
+
+// ==================================
+// 3. USER PROFILE & PHOTO COMPRESSION
 // ==================================
 
 function compressImageToDataUrl(file, size = 240, quality = 0.78) {
@@ -289,7 +963,6 @@ function compressImageToDataUrl(file, size = 240, quality = 0.78) {
         canvas.height = size;
         const ctx = canvas.getContext("2d");
 
-        // Center square crop
         const minSide = Math.min(img.width, img.height);
         const sx = (img.width - minSide) / 2;
         const sy = (img.height - minSide) / 2;
@@ -322,10 +995,16 @@ async function loadUserProfileData(user) {
     city: remoteData.city || localData.city || "",
     pincode: remoteData.pincode || localData.pincode || "",
     address: remoteData.address || localData.address || "",
+    lat: remoteData.lat ?? localData.lat ?? null,
+    lng: remoteData.lng ?? localData.lng ?? null,
     bio: remoteData.bio || localData.bio || "",
     photoData: remoteData.photoData || localData.photoData || "",
     photoRemoved: Boolean(remoteData.photoRemoved ?? localData.photoRemoved ?? false)
   };
+
+  if (userProfile.lat && userProfile.lng && !userCoords) {
+    userCoords = { lat: Number(userProfile.lat), lng: Number(userProfile.lng) };
+  }
 
   writeLocalProfile(user.uid, userProfile);
 }
@@ -352,7 +1031,6 @@ async function persistUserProfile(updates) {
     console.warn("Firestore users write skipped (check rules):", err);
   }
 
-  // Sync photo to provider card if user is also a partner
   if (isPartner && ("photoData" in updates || "photoRemoved" in updates)) {
     try {
       await updateDoc(doc(db, "providers", currentUser.uid), {
@@ -401,10 +1079,13 @@ async function renderProfilePage() {
   $("profPincode").value = userProfile?.pincode || "";
   $("profAddress").value = userProfile?.address || "";
   $("profBio").value = userProfile?.bio || "";
+  $("profCoordsLabel").textContent =
+    userProfile?.lat && userProfile?.lng
+      ? `📍 Saved GPS Pin: ${Number(userProfile.lat).toFixed(5)}, ${Number(userProfile.lng).toFixed(5)}`
+      : "";
 
   $("statSaved").textContent = String(getSavedIds().length);
 
-  // Load quick booking stats
   try {
     const snap = await getDocs(query(
       collection(db, "bookings"),
@@ -418,6 +1099,22 @@ async function renderProfilePage() {
     console.warn("Profile stats load skipped:", err);
   }
 }
+
+$("profilePickLocBtn")?.addEventListener("click", () => {
+  openLocationPicker({
+    initialLat: userProfile?.lat,
+    initialLng: userProfile?.lng,
+    onConfirm: loc => {
+      $("profAddress").value = loc.address;
+      if (loc.city) $("profCity").value = loc.city;
+      if (loc.pincode) $("profPincode").value = loc.pincode;
+      userProfile = { ...(userProfile || {}), lat: loc.lat, lng: loc.lng };
+      userCoords = { lat: loc.lat, lng: loc.lng };
+      $("profCoordsLabel").textContent = `📍 Selected GPS Pin: ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`;
+      notify("Profile address map se select ho gaya! Ab Save Profile dabao.");
+    }
+  });
+});
 
 $("photoInput")?.addEventListener("change", async event => {
   const file = event.target.files?.[0];
@@ -434,7 +1131,7 @@ $("photoInput")?.addEventListener("change", async event => {
     notify(
       cloudSaved
         ? "Profile photo update ho gayi!"
-        : "Profile photo save ho gayi (local device par)!"
+        : "Profile photo save ho gayi!"
     );
   } catch (error) {
     handleError(error);
@@ -495,15 +1192,13 @@ $("profileForm")?.addEventListener("submit", async event => {
       city,
       pincode,
       address,
-      bio
+      bio,
+      lat: userProfile?.lat ?? null,
+      lng: userProfile?.lng ?? null
     });
 
     await renderProfilePage();
-    notify(
-      cloudSaved
-        ? "Profile successfully save ho gayi!"
-        : "Profile device par save ho gayi!"
-    );
+    notify(cloudSaved ? "Profile save ho gayi!" : "Profile device par save ho gayi!");
   } catch (error) {
     handleError(error);
   } finally {
@@ -512,7 +1207,7 @@ $("profileForm")?.addEventListener("submit", async event => {
 });
 
 // ==================================
-// 3. RAZORPAY PAYMENT HELPER
+// 4. RAZORPAY PAYMENT HELPER
 // ==================================
 
 async function payWithRazorpay({
@@ -572,9 +1267,7 @@ async function payWithRazorpay({
         email: customerEmail || "",
         contact: phone || ""
       },
-      theme: {
-        color: "#2563eb"
-      },
+      theme: { color: "#2563eb" },
       handler: async response => {
         try {
           let verified = false;
@@ -625,7 +1318,7 @@ async function payWithRazorpay({
 }
 
 // ==================================
-// 4. PRINTABLE PAYMENT RECEIPT
+// 5. PRINTABLE PAYMENT RECEIPT
 // ==================================
 
 function printReceipt(job) {
@@ -674,7 +1367,7 @@ function printReceipt(job) {
 }
 
 // ==================================
-// 5. INITIALIZE FIREBASE
+// 6. INITIALIZE FIREBASE
 // ==================================
 
 if (ready) {
@@ -728,7 +1421,7 @@ if (ready) {
 }
 
 // ==================================
-// 6. NAVIGATION & PRO AUTH
+// 7. NAVIGATION & PRO AUTH
 // ==================================
 
 document.querySelectorAll("[data-page]").forEach(button => {
@@ -747,6 +1440,7 @@ $("logoutBtn").addEventListener("click", async () => {
   if (!checkFirebase()) return;
 
   try {
+    stopProviderLiveSharing();
     nextPage = "home";
     await signOut(auth);
     currentUser = null;
@@ -863,51 +1557,86 @@ $("authForm").addEventListener("submit", async event => {
 });
 
 // ==================================
-// 7. NEAR ME GPS + SEARCH + QUICK FILTER
+// 8. AUTO GPS + MANUAL MAP + VOICE SEARCH
 // ==================================
 
-$("detectLocBtn")?.addEventListener("click", () => {
-  if (!navigator.geolocation) {
-    notify("Aapke browser mein GPS location support nahi hai.");
-    return;
-  }
-
+$("detectLocBtn")?.addEventListener("click", async () => {
   const btn = $("detectLocBtn");
   btn.disabled = true;
   btn.textContent = "Locating...";
+  try {
+    const pos = await getBrowserGps();
+    userCoords = pos;
+    const loc = await reverseGeocode(pos.lat, pos.lng);
+    const detected = loc.pincode || loc.city || "";
+    if (detected) {
+      $("locationSearch").value = detected;
+      notify(`Auto GPS Detected: ${detected}`);
+      await searchProviders();
+    } else {
+      notify("GPS mila, map par location check karein.");
+    }
+    if (homeMap) renderHomeMapMarkers();
+  } catch (err) {
+    handleError(err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "📍 Auto GPS";
+  }
+});
 
-  navigator.geolocation.getCurrentPosition(
-    async pos => {
-      try {
-        const { latitude, longitude } = pos.coords;
-        const res = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`
-        );
-        const data = await res.json();
-        const addr = data.address || {};
-        const detected = addr.postcode || addr.city || addr.town || addr.village || addr.county || "";
+$("homeMapPickBtn")?.addEventListener("click", () => {
+  openLocationPicker({
+    initialLat: userCoords?.lat,
+    initialLng: userCoords?.lng,
+    onConfirm: loc => {
+      userCoords = { lat: loc.lat, lng: loc.lng };
+      $("locationSearch").value = loc.pincode || loc.city || "";
+      notify(`Location set: ${loc.city || loc.pincode || "Selected Pin"}`);
+      searchProviders();
+    }
+  });
+});
 
-        if (detected) {
-          $("locationSearch").value = detected;
-          notify(`Location detected: ${detected}`);
-          searchProviders();
-        } else {
-          notify("City/Pincode detect nahi ho paya, manually likhein.");
-        }
-      } catch {
-        notify("Location fetch karne mein error aaya.");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "📍 Near Me";
-      }
-    },
-    () => {
-      notify("Location permission allow karein.");
-      btn.disabled = false;
-      btn.textContent = "📍 Near Me";
-    },
-    { timeout: 10000 }
-  );
+$("voiceSearchBtn")?.addEventListener("click", () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    notify("Voice search Chrome / Edge mobile ya desktop par chalta hai.");
+    return;
+  }
+
+  const recog = new SR();
+  recog.lang = "en-IN";
+  recog.interimResults = false;
+  const btn = $("voiceSearchBtn");
+  btn.textContent = "🔴";
+  notify("Boliye... (Jaise: Plumber Boisar ya 401501)");
+
+  recog.onresult = event => {
+    const spoken = event.results[0][0].transcript.trim();
+    const categories = [
+      "Electrician", "Plumber", "AC Repair", "Mobile Repair",
+      "Carpenter", "Painter", "Cleaning", "Appliance Repair"
+    ];
+    const matchedCat = categories.find(c =>
+      spoken.toLowerCase().includes(c.toLowerCase().split(" ")[0])
+    );
+
+    if (matchedCat) {
+      $("categorySearch").value = matchedCat;
+      const cleaned = spoken.replace(new RegExp(matchedCat.split(" ")[0], "ig"), "").trim();
+      if (cleaned) $("locationSearch").value = cleaned;
+    } else {
+      $("locationSearch").value = spoken;
+    }
+
+    notify(`Voice search: "${spoken}"`);
+    searchProviders();
+  };
+
+  recog.onerror = () => notify("Aawaz samajh nahi aayi, dobara try karo.");
+  recog.onend = () => { btn.textContent = "🎤"; };
+  recog.start();
 });
 
 $("savedFilterBtn")?.addEventListener("click", () => {
@@ -916,18 +1645,12 @@ $("savedFilterBtn")?.addEventListener("click", () => {
   renderProviders();
 });
 
-$("quickKeyword")?.addEventListener("input", () => {
-  renderProviders();
-});
-
+$("quickKeyword")?.addEventListener("input", () => renderProviders());
 $("searchForm").addEventListener("submit", event => {
   event.preventDefault();
   searchProviders();
 });
-
-$("sortProviders").addEventListener("change", () => {
-  renderProviders();
-});
+$("sortProviders").addEventListener("change", () => renderProviders());
 
 document.querySelectorAll("[data-service]").forEach(button => {
   button.addEventListener("click", () => {
@@ -974,6 +1697,9 @@ async function searchProviders() {
     }));
 
     renderProviders();
+    if (homeMap && !$("homeMapWrap").classList.contains("hidden")) {
+      renderHomeMapMarkers();
+    }
   } catch (error) {
     $("providerGrid").textContent = "Could not load providers.";
     handleError(error);
@@ -997,7 +1723,13 @@ function renderProviders() {
     });
   }
 
-  if (sortMode === "priceAsc") {
+  if (sortMode === "nearest" && userCoords) {
+    list.sort((a, b) => {
+      const da = calcDistanceKm(userCoords.lat, userCoords.lng, Number(a.lat), Number(a.lng)) ?? 99999;
+      const db = calcDistanceKm(userCoords.lat, userCoords.lng, Number(b.lat), Number(b.lng)) ?? 99999;
+      return da - db;
+    });
+  } else if (sortMode === "priceAsc") {
     list.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
   } else if (sortMode === "priceDesc") {
     list.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
@@ -1024,6 +1756,10 @@ function renderProviders() {
     const ratingText = avg > 0
       ? `⭐ ${avg.toFixed(1)} (${p.ratingCount})`
       : "🆕 Verified";
+
+    const distKm = userCoords && p.lat && p.lng
+      ? calcDistanceKm(userCoords.lat, userCoords.lng, Number(p.lat), Number(p.lng))
+      : null;
 
     const waMsg = encodeURIComponent(
       `Namaste ${p.name}, mujhe KaamNear par ${p.category} service chahiye.`
@@ -1058,10 +1794,10 @@ function renderProviders() {
             </button>
           </div>
         </div>
-        <p>📍 ${escapeHTML(p.city)}, ${escapeHTML(p.state)} (${escapeHTML(p.pincode)})</p>
+        <p>📍 ${escapeHTML(p.city)}, ${escapeHTML(p.state)} (${escapeHTML(p.pincode)})${distKm !== null ? ` • <strong>${distKm.toFixed(1)} km away</strong>` : ""}</p>
         <p>${escapeHTML(p.description)}</p>
         <p class="price">From ₹${escapeHTML(p.price)}</p>
-        <p class="muted">💳 Online Payment &amp; UPI Available</p>
+        <p class="muted">💳 Online Pay • 🛰️ 3D Live Tracking Ready</p>
 
         <button class="btn full" data-book="${escapeHTML(p.id)}">
           Book Now
@@ -1073,8 +1809,25 @@ function renderProviders() {
 }
 
 // ==================================
-// 8. PROVIDER REGISTRATION
+// 9. PROVIDER REGISTRATION
 // ==================================
+
+$("providerPickLocBtn")?.addEventListener("click", () => {
+  openLocationPicker({
+    initialLat: Number($("providerLat").value) || userCoords?.lat,
+    initialLng: Number($("providerLng").value) || userCoords?.lng,
+    onConfirm: loc => {
+      const pf = $("providerForm").elements;
+      $("providerLat").value = loc.lat;
+      $("providerLng").value = loc.lng;
+      if (loc.city) pf.city.value = loc.city;
+      if (loc.state) pf.state.value = loc.state;
+      if (loc.pincode) pf.pincode.value = loc.pincode;
+      $("providerLocPreview").textContent = `✅ Pin Set: ${loc.address}`;
+      notify("Partner location 3D map par set ho gayi!");
+    }
+  });
+});
 
 $("providerForm").addEventListener("submit", async event => {
   event.preventDefault();
@@ -1087,6 +1840,8 @@ $("providerForm").addEventListener("submit", async event => {
 
   const form = new FormData(event.target);
   const city = String(form.get("city")).trim();
+  const latVal = Number(form.get("lat")) || userCoords?.lat || null;
+  const lngVal = Number(form.get("lng")) || userCoords?.lng || null;
 
   const provider = {
     ownerId: currentUser.uid,
@@ -1100,6 +1855,8 @@ $("providerForm").addEventListener("submit", async event => {
     upiId: String(form.get("upiId") || "").trim(),
     price: Number(form.get("price")),
     description: String(form.get("description")).trim(),
+    lat: latVal,
+    lng: lngVal,
     photoData: getEffectivePhoto(),
     ratingSum: 0,
     ratingCount: 0,
@@ -1135,16 +1892,13 @@ async function loadProviderProfile() {
   if (!currentUser) return;
 
   try {
-    const snapshot = await getDoc(
-      doc(db, "providers", currentUser.uid)
-    );
+    const snapshot = await getDoc(doc(db, "providers", currentUser.uid));
 
     if (!snapshot.exists()) {
       $("providerForm").classList.remove("hidden");
       $("providerStatus").textContent = "Register to become a provider.";
       $("providerJobs").textContent = "No jobs yet.";
 
-      // Auto-fill from user profile if available
       const pf = $("providerForm").elements;
       if (!pf.name.value && userProfile?.name) pf.name.value = userProfile.name;
       if (!pf.city.value && userProfile?.city) pf.city.value = userProfile.city;
@@ -1163,8 +1917,7 @@ async function loadProviderProfile() {
     if (profile.status === "approved") {
       await loadProviderJobs();
     } else {
-      $("providerJobs").textContent =
-        "Jobs will appear after admin approval.";
+      $("providerJobs").textContent = "Jobs will appear after admin approval.";
     }
   } catch (error) {
     handleError(error);
@@ -1191,12 +1944,25 @@ async function loadProviderJobs() {
 }
 
 // ==================================
-// 9. CUSTOMER BOOKING & PAYMENT
+// 10. CUSTOMER BOOKING, OTP & PAYMENT
 // ==================================
+
+$("bookingPickLocBtn")?.addEventListener("click", () => {
+  openLocationPicker({
+    initialLat: Number($("bookingLat").value) || userProfile?.lat || userCoords?.lat,
+    initialLng: Number($("bookingLng").value) || userProfile?.lng || userCoords?.lng,
+    onConfirm: loc => {
+      $("bookingLat").value = loc.lat;
+      $("bookingLng").value = loc.lng;
+      $("bookingForm").elements.address.value = loc.address;
+      $("bookingCoordsPreview").textContent = `✅ Pin Confirmed (${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)})`;
+      notify("Service location 3D map se set ho gayi!");
+    }
+  });
+});
 
 function openBooking(providerId) {
   selectedProvider = searchResults.find(p => p.id === providerId);
-
   if (!selectedProvider) return;
 
   if (!currentUser) {
@@ -1218,6 +1984,15 @@ function openBooking(providerId) {
   if (userProfile?.phone) bf.phone.value = userProfile.phone;
   if (userProfile?.address) bf.address.value = userProfile.address;
 
+  const initLat = userProfile?.lat || userCoords?.lat || "";
+  const initLng = userProfile?.lng || userCoords?.lng || "";
+  $("bookingLat").value = initLat;
+  $("bookingLng").value = initLng;
+  $("bookingCoordsPreview").textContent =
+    initLat && initLng
+      ? `✅ GPS Pin Ready (${Number(initLat).toFixed(5)}, ${Number(initLng).toFixed(5)})`
+      : "Map pin select karne se live tracking accurate chalega.";
+
   const now = new Date();
   const today = [
     now.getFullYear(),
@@ -1229,9 +2004,7 @@ function openBooking(providerId) {
   $("bookingDialog").showModal();
 }
 
-$("closeBooking").addEventListener("click", () => {
-  $("bookingDialog").close();
-});
+$("closeBooking").addEventListener("click", () => $("bookingDialog").close());
 
 $("bookingForm").addEventListener("submit", async event => {
   event.preventDefault();
@@ -1276,12 +2049,16 @@ $("bookingForm").addEventListener("submit", async event => {
       customerName,
       phone,
       address: String(form.get("address")).trim(),
+      customerLat: Number(form.get("customerLat")) || userCoords?.lat || null,
+      customerLng: Number(form.get("customerLng")) || userCoords?.lng || null,
       date: String(form.get("date")),
       note: String(form.get("note")).trim(),
       providerId: selectedProvider.id,
       providerName: selectedProvider.name,
       providerPhone: selectedProvider.phone || "",
       providerUpiId: selectedProvider.upiId || "",
+      providerLat: Number(selectedProvider.lat) || null,
+      providerLng: Number(selectedProvider.lng) || null,
       service: selectedProvider.category,
       priceEstimate,
       paymentMode,
@@ -1289,6 +2066,8 @@ $("bookingForm").addEventListener("submit", async event => {
       paymentId,
       orderId,
       paymentVerified,
+      serviceOtp: generateOtp(),
+      trackingActive: false,
       status: "requested",
       createdAt: serverTimestamp()
     };
@@ -1344,6 +2123,23 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
       <button class="btn small"
         data-booking-action="${escapeHTML(job.id)}"
         data-next-status="completed">Mark Completed</button>`;
+  }
+
+  // Provider Live GPS Sharing toggle
+  if (forProvider && job.status === "accepted") {
+    const isSharingThis = activeShareBookingId === job.id;
+    actions += `
+      <button class="btn small ${isSharingThis ? "activeFilter" : "outline"}"
+        data-toggle-share="${escapeHTML(job.id)}">
+        ${isSharingThis ? "⏹️ Stop Live GPS" : "📡 Share Live GPS"}
+      </button>`;
+  }
+
+  // 3D Live Tracking button for Customer, Provider & Admin
+  if (job.status !== "cancelled") {
+    actions += `
+      <button class="btn small trackBtn"
+        data-live-track="${escapeHTML(job.id)}">🛰️ 3D Live Track</button>`;
   }
 
   if (forAdmin && ["requested", "accepted"].includes(job.status)) {
@@ -1406,9 +2202,20 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
     }
   }
 
+  const otpBadge = !forProvider && job.serviceOtp && job.status !== "cancelled"
+    ? `<span class="otpBadge">🔐 OTP: ${escapeHTML(job.serviceOtp)}</span>`
+    : "";
+
+  const liveBadge = job.trackingActive
+    ? `<span class="liveDotBadge">🟢 LIVE GPS</span>`
+    : "";
+
   return `
     <article class="card">
-      <h3>${escapeHTML(job.service)}</h3>
+      <div class="cardTop">
+        <h3>${escapeHTML(job.service)}</h3>
+        <div class="topRight">${liveBadge}${otpBadge}</div>
+      </div>
       ${renderStatusStepper(job.status)}
       <p>Provider: ${escapeHTML(job.providerName)}</p>
       <p>Customer: ${escapeHTML(job.customerName)}</p>
@@ -1462,7 +2269,7 @@ async function loadMyBookings() {
 }
 
 // ==================================
-// 10. PRIVATE ADMIN DASHBOARD
+// 11. PRIVATE ADMIN DASHBOARD
 // ==================================
 
 async function loadAdminDashboard() {
@@ -1554,10 +2361,28 @@ async function loadAdminDashboard() {
 }
 
 // ==================================
-// 11. GLOBAL CLICK HANDLERS
+// 12. GLOBAL CLICK HANDLERS
 // ==================================
 
 document.addEventListener("click", async event => {
+  const trackBtn = event.target.closest("[data-live-track]");
+  if (trackBtn) {
+    openLiveTracking(trackBtn.dataset.liveTrack);
+    return;
+  }
+
+  const shareGpsBtn = event.target.closest("[data-toggle-share]");
+  if (shareGpsBtn) {
+    const id = shareGpsBtn.dataset.toggleShare;
+    if (activeShareBookingId === id) {
+      stopProviderLiveSharing();
+      notify("Live GPS sharing band ho gayi.");
+    } else {
+      startProviderLiveSharing(id);
+    }
+    return;
+  }
+
   const favBtn = event.target.closest("[data-fav]");
   if (favBtn) {
     const id = favBtn.dataset.fav;
@@ -1582,7 +2407,7 @@ document.addEventListener("click", async event => {
       navigator.share({ title: `KaamNear - ${p.name}`, text: shareText, url: location.origin }).catch(() => {});
     } else if (navigator.clipboard) {
       await navigator.clipboard.writeText(shareText);
-      notify("Partner details copy ho gayi! Ab kahin bhi paste karo.");
+      notify("Partner details copy ho gayi!");
     }
     return;
   }
@@ -1753,8 +2578,13 @@ document.addEventListener("click", async event => {
         throw new Error("Invalid booking status change.");
       }
 
+      if (nextStatus === "completed" && activeShareBookingId === bookingId) {
+        stopProviderLiveSharing();
+      }
+
       await updateDoc(bookingRef, {
         status: nextStatus,
+        trackingActive: nextStatus === "completed" ? false : Boolean(booking.trackingActive),
         updatedAt: serverTimestamp()
       });
 

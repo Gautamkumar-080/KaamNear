@@ -9,8 +9,10 @@
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>KaamNear - India's Local Service Platform</title>
+    <title>KaamNear - India's 3D Local Service Platform</title>
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
     <script type="module" src="app.js"></script>
 </head>
@@ -45,13 +47,17 @@
         <!-- HOME PAGE -->
         <section id="homePage" class="page">
             <div class="hero">
-                <div class="pill">🇮🇳 Connecting Services Across India</div>
+                <div class="pill">🇮🇳 India's Smart 3D Local Service Network</div>
                 <h1>Har Kaam Ke Liye<br><span>KaamNear Hai!</span></h1>
-                <p>Verified local professionals, Razorpay online payment, direct UPI &amp; instant WhatsApp connect.</p>
+                <p>3D Live Tracking, Auto &amp; Manual Map Location, Verified Pros, Razorpay &amp; Direct UPI.</p>
 
                 <form id="searchForm" class="searchBox">
-                    <input id="locationSearch" type="text" placeholder="Enter city or 6-digit pincode">
-                    <button id="detectLocBtn" class="btn outline small locBtn" type="button" title="Detect My Location">📍 Near Me</button>
+                    <div class="searchInputWrap">
+                        <input id="locationSearch" type="text" placeholder="Enter city, area or 6-digit pincode">
+                        <button id="voiceSearchBtn" class="voiceBtn" type="button" title="Bolkar Search Karein">🎤</button>
+                    </div>
+                    <button id="detectLocBtn" class="btn outline small locBtn" type="button" title="Auto GPS Location">📍 Auto GPS</button>
+                    <button id="homeMapPickBtn" class="btn outline small locBtn" type="button" title="Select Location Manually on 3D Map">🗺️ Pick on Map</button>
 
                     <select id="categorySearch">
                         <option value="">All Services</option>
@@ -87,18 +93,33 @@
                 <div class="sectionHead flexBetween">
                     <div>
                         <h2>Available Professionals</h2>
-                        <p id="searchInfo">Search your city to find professionals.</p>
+                        <p id="searchInfo">Search your city or use 3D Map to find professionals.</p>
                     </div>
                     <div class="filterBar">
                         <input id="quickKeyword" class="quickFilterInput" type="search" placeholder="Filter by name / skill...">
+                        <button id="toggle3dMapBtn" class="btn small outline" type="button">🗺️ 3D Map View</button>
                         <button id="savedFilterBtn" class="btn small outline" type="button">🤍 Saved (0)</button>
                         <select id="sortProviders" class="sortSelect" aria-label="Sort professionals">
                             <option value="default">Sort: Default</option>
+                            <option value="nearest">Nearest First</option>
                             <option value="priceAsc">Price: Low to High</option>
                             <option value="priceDesc">Price: High to Low</option>
                             <option value="ratingDesc">Top Rated</option>
                         </select>
                     </div>
+                </div>
+
+                <!-- HOME 3D EXPLORER MAP -->
+                <div id="homeMapWrap" class="mapCard hidden">
+                    <div class="mapToolbar">
+                        <strong>🌐 Live 3D Professionals Map</strong>
+                        <div class="mapToolbarBtns">
+                            <button id="homeMapPitchBtn" class="btn small outline" type="button">3D Tilt</button>
+                            <button id="homeMapCenterBtn" class="btn small outline" type="button">📍 My GPS</button>
+                        </div>
+                    </div>
+                    <div id="home3dMap" class="mapCanvas"></div>
+                    <p class="muted mapHint">Tip: Right-click drag ya do ungliyon se 3D map ko rotate aur tilt kar sakte ho.</p>
                 </div>
 
                 <div id="providerGrid" class="cards"></div>
@@ -112,13 +133,13 @@
                     <div class="authVisual">
                         <div class="authBadge">✨ Trusted Local Network</div>
                         <h2>KaamNear mein aapka swagat hai</h2>
-                        <p>Ek hi account se verified professionals book karo, apna profile &amp; photo set karo, safe Razorpay payment karo ya Partner bankar kamai shuru karo.</p>
+                        <p>Ek hi account se 3D map par verified professionals dhundho, live track karo, apna photo profile banao aur safe online payment karo.</p>
 
                         <ul class="authPerks">
                             <li><span>⚡</span> 1-Click Google Sign-In</li>
+                            <li><span>🗺️</span> 3D Live Tracking &amp; Smart Map Pin</li>
                             <li><span>👤</span> Custom Profile &amp; Photo Upload</li>
-                            <li><span>💳</span> Instant Razorpay &amp; Direct UPI Pay</li>
-                            <li><span>🧾</span> Digital Receipts &amp; Live Tracking</li>
+                            <li><span>💳</span> Instant Razorpay, Direct UPI &amp; OTP</li>
                         </ul>
                     </div>
 
@@ -205,7 +226,7 @@
 
                 <form id="profileForm" class="formCard">
                     <h2>Edit Profile Details</h2>
-                    <p class="muted">Yahan detail save karne par service booking aur partner form auto-fill ho jayega.</p>
+                    <p class="muted">Yahan detail aur GPS location save karne par booking form 1-click auto-fill ho jayega.</p>
 
                     <label>Full Name</label>
                     <input id="profName" name="name" required maxlength="80" placeholder="Apna naam">
@@ -224,8 +245,12 @@
                     <label>City</label>
                     <input id="profCity" name="city" maxlength="60" placeholder="Mumbai / Boisar / Pune">
 
-                    <label>Default Service Address</label>
+                    <div class="labelRow">
+                        <label style="margin:0">Default Service Address</label>
+                        <button id="profilePickLocBtn" class="btn small outline" type="button">🗺️ Set on 3D Map</button>
+                    </div>
                     <textarea id="profAddress" name="address" rows="3" maxlength="250" placeholder="Ghar ya dukan ka poora pata"></textarea>
+                    <p id="profCoordsLabel" class="muted"></p>
 
                     <label>About / Bio (Optional)</label>
                     <textarea id="profBio" name="bio" rows="2" maxlength="200" placeholder="Apne baare mein chhota intro"></textarea>
@@ -248,9 +273,13 @@
         <section id="providerPage" class="page hidden">
             <div class="container narrow">
                 <h1>Become a KaamNear Partner</h1>
-                <p>Register your service and reach customers across India.</p>
+                <p>Register your service with exact 3D map pin and live tracking support.</p>
 
                 <div id="providerStatus" class="notice"></div>
+                <div id="liveShareBanner" class="liveBanner hidden">
+                    <span>📡 Live GPS Location share ho rahi hai...</span>
+                    <button id="stopAllTrackingBtn" class="btn small outline" type="button">Stop Sharing</button>
+                </div>
 
                 <form id="providerForm" class="formCard">
                     <h2>Service Provider Registration</h2>
@@ -272,17 +301,35 @@
                         <option>Other</option>
                     </select>
 
-                    <label>City</label>
-                    <input name="city" required placeholder="Mumbai">
+                    <div class="labelRow">
+                        <label style="margin:0">Exact Base / Shop Location (3D Map)</label>
+                        <button id="providerPickLocBtn" class="btn small outline" type="button">📍 Auto / Manual Map Pin</button>
+                    </div>
+                    <p id="providerLocPreview" class="muted">Map pin set karne par aap 3D Map par aur Nearest search mein dikhenge.</p>
+                    <input id="providerLat" name="lat" type="hidden">
+                    <input id="providerLng" name="lng" type="hidden">
 
-                    <label>State</label>
-                    <input name="state" required placeholder="Maharashtra">
+                    <div class="twoCol">
+                        <div>
+                            <label>City</label>
+                            <input name="city" required placeholder="Mumbai">
+                        </div>
+                        <div>
+                            <label>State</label>
+                            <input name="state" required placeholder="Maharashtra">
+                        </div>
+                    </div>
 
-                    <label>Service Pincode</label>
-                    <input name="pincode" pattern="[0-9]{6}" maxlength="6" inputmode="numeric" required>
-
-                    <label>Mobile Number (WhatsApp / Call)</label>
-                    <input name="phone" pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" required>
+                    <div class="twoCol">
+                        <div>
+                            <label>Service Pincode</label>
+                            <input name="pincode" pattern="[0-9]{6}" maxlength="6" inputmode="numeric" required>
+                        </div>
+                        <div>
+                            <label>Mobile Number (WhatsApp / Call)</label>
+                            <input name="phone" pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" required>
+                        </div>
+                    </div>
 
                     <label>UPI ID (Online Payment Receive Karne Ke Liye)</label>
                     <input name="upiId" required placeholder="example@okaxis / 9876543210@ybl" maxlength="80">
@@ -309,7 +356,7 @@
         <section id="ordersPage" class="page hidden">
             <div class="container">
                 <h1>My Bookings</h1>
-                <p>Track your service requests, pay online, download receipts &amp; rate professionals.</p>
+                <p>3D live tracking, 4-digit OTP, online payment, digital receipts &amp; star ratings.</p>
                 <div id="myBookings" class="cards"></div>
             </div>
         </section>
@@ -318,7 +365,7 @@
         <section id="adminPage" class="page hidden">
             <div class="container">
                 <h1>KaamNear Admin Dashboard</h1>
-                <p>Manage approvals, bookings and online payment revenue.</p>
+                <p>Manage approvals, bookings, live tracking and online payment revenue.</p>
 
                 <div id="adminStats" class="stats"></div>
 
@@ -350,6 +397,14 @@
                 <label>Mobile Number</label>
                 <input name="phone" pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" required>
 
+                <div class="labelRow">
+                    <label style="margin:0">Service Location (Auto / Manual Map)</label>
+                    <button id="bookingPickLocBtn" class="btn small outline" type="button">📍 Pick on 3D Map</button>
+                </div>
+                <p id="bookingCoordsPreview" class="muted">Map pin select karne se live tracking accurate chalega.</p>
+                <input id="bookingLat" name="customerLat" type="hidden">
+                <input id="bookingLng" name="customerLng" type="hidden">
+
                 <label>Full Service Address</label>
                 <textarea name="address" rows="3" required></textarea>
 
@@ -371,11 +426,95 @@
         </div>
     </dialog>
 
+    <!-- 3D LOCATION PICKER DIALOG (AUTO GPS + MANUAL PIN + SEARCH) -->
+    <dialog id="locationPickerDialog" class="wideDialog">
+        <div class="dialogBody">
+            <div class="dialogHead">
+                <div>
+                    <h2 style="margin:0">📍 Select Exact 3D Location</h2>
+                    <p class="muted" style="margin:4px 0 0">Auto GPS use karo ya map par tap / pin drag karke manual location chuno.</p>
+                </div>
+                <button id="closePickerBtn" class="iconBtn" type="button">✕</button>
+            </div>
+
+            <div class="pickerControls">
+                <input id="pickerSearchInput" type="text" placeholder="Search area, street, city or pincode...">
+                <button id="pickerSearchBtn" class="btn small" type="button">Search</button>
+                <button id="pickerAutoGpsBtn" class="btn small outline" type="button">🎯 Auto GPS</button>
+                <button id="pickerTiltBtn" class="btn small outline" type="button">3D Tilt</button>
+            </div>
+
+            <div id="pickerMap" class="mapCanvas"></div>
+
+            <div class="pickerAddressBox">
+                <strong id="pickerSelectedTitle">Selected Location</strong>
+                <p id="pickerSelectedAddr" class="muted" style="margin:4px 0 0">Map par kahin bhi click karo ya pin drag karo...</p>
+                <small id="pickerSelectedCoords" class="muted"></small>
+            </div>
+
+            <div class="cardActions">
+                <button id="confirmPickerBtn" class="btn" type="button" style="flex:1">✅ Confirm This Location</button>
+                <button id="cancelPickerBtn" class="btn outline" type="button">Cancel</button>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- 3D LIVE TRACKING DIALOG -->
+    <dialog id="liveTrackDialog" class="wideDialog">
+        <div class="dialogBody">
+            <div class="dialogHead">
+                <div>
+                    <h2 id="trackTitle" style="margin:0">🛰️ 3D Live Service Tracking</h2>
+                    <p id="trackSubtitle" class="muted" style="margin:4px 0 0"></p>
+                </div>
+                <button id="closeTrackBtn" class="iconBtn" type="button">✕</button>
+            </div>
+
+            <div class="trackStatsBar">
+                <div class="trackPill">
+                    <span class="muted">Status</span>
+                    <strong id="trackLiveState">Connecting...</strong>
+                </div>
+                <div class="trackPill">
+                    <span class="muted">Distance</span>
+                    <strong id="trackDistance">-- km</strong>
+                </div>
+                <div class="trackPill">
+                    <span class="muted">Est. Arrival</span>
+                    <strong id="trackEta">-- min</strong>
+                </div>
+                <div class="trackPill">
+                    <span class="muted">Service OTP</span>
+                    <strong id="trackOtp">----</strong>
+                </div>
+            </div>
+
+            <div id="trackMap" class="mapCanvas tallMap"></div>
+
+            <div class="cardActions">
+                <button id="trackTiltBtn" class="btn small outline" type="button">🏙️ Toggle 3D/2D</button>
+                <button id="trackFollowBtn" class="btn small outline" type="button">🎯 Auto-Follow: ON</button>
+                <button id="trackDemoMoveBtn" class="btn small outline" type="button">🛵 Demo Live Move</button>
+                <a id="trackGmapsLink" class="btn small outline linkBtn" target="_blank" rel="noopener" href="#">🧭 Google Maps</a>
+                <a id="trackCallLink" class="btn small whatsappBtn linkBtn" href="#">📞 Call</a>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- MOBILE BOTTOM APP BAR -->
+    <nav class="mobileBar" aria-label="Mobile navigation">
+        <button data-page="home"><span>🏠</span>Home</button>
+        <button id="mobileMapBtn" type="button"><span>🗺️</span>3D Map</button>
+        <button data-page="orders"><span>📦</span>Bookings</button>
+        <button data-page="provider"><span>🛠️</span>Partner</button>
+        <button data-page="profile"><span>👤</span>Profile</button>
+    </nav>
+
     <div id="toast" role="status" aria-live="polite"></div>
 
     <footer>
         <h3>KaamNear</h3>
-        <p>Connecting India with local service professionals.</p>
+        <p>Connecting India with local service professionals — powered by 3D Live Tracking.</p>
         <small>© 2026 KaamNear. All rights reserved.</small>
     </footer>
 
