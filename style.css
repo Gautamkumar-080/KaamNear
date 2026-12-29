@@ -2120,348 +2120,7 @@ html, body {
 .knRefCodeBox { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 10px; background: rgba(37,99,235,.08); border: 1px dashed #2563eb; font-size: 16px; font-weight: 700; }
 /* KAAMNEAR_WALLET_PRO_ACCOUNTS_END */
 
-/* KAAMNEAR_1000_PARTNERS_DIR_START */
-.knDirNavBtn {
-  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
-  color: #ffffff !important;
-}
-.knDirHeroStrip {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin: 12px auto;
-  max-width: 1120px;
-  padding: 14px 18px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.10), rgba(249, 115, 22, 0.10));
-  border: 1px solid rgba(37, 99, 235, 0.25);
-}
-.knDirOverlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(15, 23, 42, 0.72);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 100001;
-  padding: 14px;
-}
-.knDirOverlay.hidden { display: none !important; }
-.knDirShell {
-  background: var(--card, #ffffff);
-  color: var(--text, #0f172a);
-  width: 100%;
-  max-width: 980px;
-  max-height: 92vh;
-  border-radius: 18px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
-}
-.knQuickBookBox {
-  background: var(--card, #ffffff);
-  color: var(--text, #0f172a);
-  width: 100%;
-  max-width: 440px;
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
-}
-.knDirHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 18px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
-}
-.knDirClose {
-  background: transparent;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-  border-radius: 8px;
-  width: 34px;
-  height: 34px;
-  cursor: pointer;
-  color: inherit;
-}
-.knDirFilters {
-  display: flex;
-  gap: 8px;
-  padding: 12px 18px 8px;
-  flex-wrap: wrap;
-}
-.knDirFilters input {
-  flex: 1;
-  min-width: 200px;
-  padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-}
-.knDirFilters select {
-  padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-}
-.knDirCats {
-  display: flex;
-  gap: 6px;
-  padding: 4px 18px 8px;
-  overflow-x: auto;
-}
-.knCatChip {
-  white-space: nowrap;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-  background: transparent;
-  color: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.knCatChip.active {
-  background: #2563eb;
-  color: #ffffff;
-  border-color: #2563eb;
-}
-.knDirCountBar {
-  padding: 4px 18px 8px;
-  font-size: 12px;
-  opacity: 0.78;
-}
-.knDirBody {
-  padding: 8px 18px 16px;
-  overflow-y: auto;
-  flex: 1;
-}
-.knDirGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
-}
-.knPartnerCard {
-  border: 1px solid rgba(148, 163, 184, 0.28);
-  border-radius: 12px;
-  padding: 12px;
-  background: var(--card, #ffffff);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.knPartnerTop {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-}
-.knCatTag {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(37, 99, 235, 0.1);
-  color: #1d4ed8;
-}
-.knStatusDot {
-  font-size: 11px;
-  font-weight: 700;
-}
-.knStatusDot.on { color: #15803d; }
-.knStatusDot.off { color: #dc2626; }
-.knPartnerMeta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 12px;
-  margin: 8px 0;
-  opacity: 0.85;
-}
-.knPartnerFoot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 6px;
-  padding-top: 8px;
-  border-top: 1px dashed rgba(148, 163, 184, 0.28);
-}
-.knQbPartnerBar {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(37, 99, 235, 0.08);
-  margin-bottom: 12px;
-  font-size: 13px;
-}
-.knQbForm {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.knQbForm input, .knQbForm textarea {
-  width: 100%;
-  padding: 9px 12px;
-  border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-  font-size: 14px;
-  box-sizing: border-box;
-}
-/* KAAMNEAR_1000_PARTNERS_DIR_END */
 
-/* KAAMNEAR_HOME_INLINE_PARTNERS_START */
-.knHomeInlineWrap {
-  margin-top: 18px;
-}
-.knHomeBar {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-.knHomeBar input {
-  flex: 1;
-  min-width: 220px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-  background: var(--card, #ffffff);
-  color: var(--text, #0f172a);
-  font-size: 14px;
-}
-.knHomeBar select {
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-  background: var(--card, #ffffff);
-  color: var(--text, #0f172a);
-  font-size: 14px;
-}
-.knHomeCatPills {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-.knHomeFilterStatus {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  opacity: 0.82;
-  margin-bottom: 12px;
-}
-.knHomePartnersGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 16px;
-}
-.knHomeProCard {
-  background: var(--card, #ffffff);
-  color: var(--text, #0f172a);
-  border: 1px solid rgba(148, 163, 184, 0.25);
-  border-radius: 16px;
-  padding: 16px;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.knHomeProHead {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.knHomeAvatar {
-  width: 42px;
-  height: 42px;
-  border-radius: 999px;
-  color: #ffffff;
-  font-weight: 800;
-  font-size: 17px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.knHomeNameRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.knVerifiedTag {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(37, 99, 235, 0.1);
-  color: #1d4ed8;
-}
-.knHomeSubRow {
-  font-size: 13px;
-  opacity: 0.82;
-  display: flex;
-  gap: 6px;
-}
-.knAvailOn { color: #16a34a; font-weight: 600; }
-.knAvailOff { color: #dc2626; font-weight: 600; }
-.knHomeLoc { font-size: 13px; opacity: 0.85; }
-.knHomeSpec { font-size: 12px; opacity: 0.72; }
-.knHomePriceRow {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-top: 2px;
-}
-.knHomePrice {
-  font-size: 20px;
-  color: #2563eb;
-}
-.knHomeBookBtn {
-  width: 100%;
-  padding: 10px 14px;
-  border: none;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #4f46e5, #2563eb);
-  color: #ffffff;
-  font-weight: 700;
-  font-size: 14px;
-  cursor: pointer;
-}
-.knHomeBookBtn:hover { opacity: 0.94; }
-.knHomeActionRow {
-  display: flex;
-  gap: 8px;
-}
-.knHomeMiniBtn {
-  flex: 1;
-  text-align: center;
-  text-decoration: none;
-  padding: 7px 8px;
-  border-radius: 8px;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  background: transparent;
-  color: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.knHomeMiniBtn.wa {
-  background: #16a34a;
-  color: #ffffff;
-  border-color: #16a34a;
-}
-.knHomeEmpty {
-  grid-column: 1 / -1;
-  text-align: center;
-  padding: 20px;
-  opacity: 0.75;
-}
-/* KAAMNEAR_HOME_INLINE_PARTNERS_END */
 
 /* KAAMNEAR_POPUP_REMOVE_AND_UX_PRO_START */
 .knUxOverlay {
@@ -2647,3 +2306,196 @@ html, body {
   }
 }
 /* KAAMNEAR_POPUP_REMOVE_AND_UX_PRO_END */
+
+/* KAAMNEAR_HOME_INLINE_PARTNERS_START */
+.knMergedProCard {
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.knMergedHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.knMergedAvatar {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.knMergedName {
+  display: block;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.knMergedSub {
+  font-size: 13px;
+  opacity: 0.78;
+}
+.knAvailOn { color: #16a34a; font-weight: 600; }
+.knAvailOff { color: #dc2626; font-weight: 600; }
+.knMergedBadges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.knMergedRating {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+.knMergedHeart {
+  background: transparent;
+  border: none;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 2px;
+}
+.knMergedLoc { font-size: 13px; opacity: 0.85; }
+.knMergedBio { font-size: 13px; opacity: 0.75; }
+.knMergedPriceRow {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.knMergedPrice {
+  font-size: 20px;
+  color: #2563eb;
+}
+.knMergedBookBtn {
+  width: 100%;
+  padding: 11px 14px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #4f46e5, #2563eb);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+.knMergedBookBtn:hover { opacity: 0.94; }
+.knMergedActions {
+  display: flex;
+  gap: 8px;
+}
+.knMergedMiniBtn {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: transparent;
+  color: inherit;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.knMergedMiniBtn.wa {
+  background: #16a34a;
+  color: #ffffff;
+  border-color: #16a34a;
+}
+.knRealOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100010;
+  padding: 16px;
+}
+.knRealOverlay.hidden { display: none !important; }
+.knRealModalCard {
+  position: relative;
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  width: 100%;
+  max-width: 480px;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.knRealCloseBtn, .knNativeModalCloseBtn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 30;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+.knRealCloseBtn:hover, .knNativeModalCloseBtn:hover {
+  background: #fee2e2;
+  color: #dc2626;
+  border-color: #fca5a5;
+}
+.knRealForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.knRealForm label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.knRealForm input, .knRealForm textarea, .knRealForm select {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  font-size: 14px;
+  box-sizing: border-box;
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+}
+.knRealRow2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.knRealSubmitBtn {
+  width: 100%;
+  padding: 11px 16px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #4f46e5, #2563eb);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+  text-align: center;
+  box-sizing: border-box;
+}
+/* KAAMNEAR_HOME_INLINE_PARTNERS_END */
