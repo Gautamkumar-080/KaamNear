@@ -7122,3 +7122,414 @@ document.addEventListener("click", async event => {
   setTimeout(mountInlinePartners, 500);
 })();
 // KAAMNEAR_HOME_INLINE_PARTNERS_END
+
+// KAAMNEAR_POPUP_REMOVE_AND_UX_PRO_START
+(() => {
+  const ADMIN_PHONE = "9860279942";
+  const ADMIN_WA = "919860279942";
+
+  // 1. "Apni Exact Location Set Karein" Quick Setup पॉप-अप को हमेशा के लिए हटाएँ
+  function removeQuickLocationPopup() {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const toRemove = new Set();
+    let node;
+    while ((node = walker.nextNode())) {
+      const txt = (node.nodeValue || "").trim();
+      if (
+        txt.includes("Apni Exact Location Set Karein") ||
+        txt.includes("Manual 3D Map Pin") ||
+        txt.includes("Step 1 of 1")
+      ) {
+        let el = node.parentElement;
+        while (el && el.parentElement && el.parentElement !== document.body) {
+          const style = window.getComputedStyle(el);
+          const cls = String(el.className || "").toLowerCase();
+          if (
+            style.position === "fixed" ||
+            /modal|overlay|popup|backdrop|dialog|setup/.test(cls)
+          ) {
+            break;
+          }
+          el = el.parentElement;
+        }
+        if (
+          el &&
+          el !== document.body &&
+          !["MAIN", "HEADER", "FOOTER", "NAV"].includes(el.tagName)
+        ) {
+          toRemove.add(el);
+        }
+      }
+    }
+    toRemove.forEach(el => {
+      el.remove();
+      if (document.body.style.overflow === "hidden") {
+        document.body.style.overflow = "";
+      }
+    });
+  }
+
+  removeQuickLocationPopup();
+  const popupObs = new MutationObserver(() => removeQuickLocationPopup());
+  popupObs.observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(removeQuickLocationPopup, 1000);
+
+  // 2. रेट कार्ड (Standard Rate Card) मोडल
+  const RATE_ITEMS = [
+    { service: "Electrician", title: "Fan / Switch / MCB Repair", price: 199, time: "30-45 mins" },
+    { service: "Plumber", title: "Tap / Pipe Leakage / Flush Fix", price: 199, time: "30-45 mins" },
+    { service: "AC Repair", title: "Split / Window AC Jet Service", price: 399, time: "45-60 mins" },
+    { service: "AC Repair", title: "AC Gas Refill & Cooling Check", price: 1499, time: "60 mins" },
+    { service: "Mobile Repair", title: "Screen / Battery / Charging Fix", price: 249, time: "40 mins" },
+    { service: "Carpenter", title: "Door Lock / Hinge / Furniture Repair", price: 249, time: "45 mins" },
+    { service: "Appliances", title: "Fridge / Washing Machine / Geyser", price: 299, time: "45 mins" },
+    { service: "Cleaning", title: "Bathroom / Kitchen Deep Cleaning", price: 449, time: "90 mins" },
+    { service: "Painter", title: "Room Painting & Wall Touch-up", price: 499, time: "Same Day Visit" }
+  ];
+
+  function openRateCardModal() {
+    let modal = document.getElementById("knRateCardModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "knRateCardModal";
+      modal.className = "knUxOverlay hidden";
+      modal.innerHTML = `
+        <div class="knUxBox">
+          <div class="knUxHead">
+            <div>
+              <span class="roleBadge">Transparent Pricing • No Hidden Charges</span>
+              <h3 style="margin:4px 0 0">📋 KaamNear Rate Card</h3>
+            </div>
+            <button type="button" class="knUxClose" data-close-ux="knRateCardModal">✕</button>
+          </div>
+          <div class="knUxBody">
+            <div class="knRateList">
+              ${RATE_ITEMS.map(item => `
+                <div class="knRateRow">
+                  <div>
+                    <strong>${item.title}</strong>
+                    <div class="muted" style="font-size:12px">${item.service} • ⏱ ${item.time}</div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:10px">
+                    <strong style="color:#15803d;font-size:15px">₹${item.price}</strong>
+                    <button type="button" class="btn small knRateBookBtn" data-rservice="${item.service}">Book</button>
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+            <p class="muted" style="font-size:12px;margin:12px 0 0">
+              * यह शुरुआती विज़िट/सर्विस चार्ज है। स्पेयर पार्ट्स का खर्च कस्टमर की मंज़ूरी के बाद ही जुड़ता है।
+            </p>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      modal.addEventListener("click", e => {
+        if (e.target === modal || e.target.closest("[data-close-ux]")) {
+          modal.classList.add("hidden");
+        }
+        const bookBtn = e.target.closest(".knRateBookBtn");
+        if (bookBtn) {
+          const svc = bookBtn.dataset.rservice;
+          modal.classList.add("hidden");
+          const pill = document.querySelector(`#knHomeCatPills .knCatChip[data-hcat="${svc}"]`);
+          if (pill) {
+            pill.click();
+            document.getElementById("knHomeInlineWrap")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          } else if (typeof window.openKaamNearDirectory === "function") {
+            window.openKaamNearDirectory();
+          }
+        }
+      });
+    }
+    modal.classList.remove("hidden");
+  }
+
+  // 3. लाइव बुकिंग ट्रैकर (Track Booking Modal)
+  function openTrackModal() {
+    let modal = document.getElementById("knTrackModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "knTrackModal";
+      modal.className = "knUxOverlay hidden";
+      modal.innerHTML = `
+        <div class="knUxBox" style="max-width:460px">
+          <div class="knUxHead">
+            <div>
+              <span class="roleBadge">Live Status</span>
+              <h3 style="margin:4px 0 0">🔎 अपनी बुकिंग ट्रैक करें</h3>
+            </div>
+            <button type="button" class="knUxClose" data-close-ux="knTrackModal">✕</button>
+          </div>
+          <div class="knUxBody">
+            <div style="display:flex;gap:8px;margin-bottom:12px">
+              <input type="text" id="knTrackInput" placeholder="Booking ID (BK_...) या 10-अंक का मोबाइल नंबर" style="flex:1;padding:10px 12px;border-radius:10px;border:1px solid rgba(148,163,184,.45)" />
+              <button type="button" id="knTrackSearchBtn" class="btn small">Track</button>
+            </div>
+            <div id="knTrackResult" class="muted" style="font-size:13px">
+              अपना Booking ID या रजिस्टर्ड मोबाइल नंबर डालकर लाइव अपडेट देखें।
+            </div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      modal.addEventListener("click", e => {
+        if (e.target === modal || e.target.closest("[data-close-ux]")) {
+          modal.classList.add("hidden");
+        }
+      });
+
+      document.getElementById("knTrackSearchBtn")?.addEventListener("click", async () => {
+        const q = (document.getElementById("knTrackInput")?.value || "").trim().toLowerCase();
+        const out = document.getElementById("knTrackResult");
+        if (!q || q.length < 4) {
+          out.innerHTML = `<span style="color:#dc2626">कृपया सही Booking ID या 10-अंक का मोबाइल नंबर डालें।</span>`;
+          return;
+        }
+        out.innerHTML = "बुकिंग खोजी जा रही है...";
+        try {
+          if (typeof getDocs !== "function" || typeof collection !== "function" || typeof db === "undefined") {
+            throw new Error("offline");
+          }
+          const snap = await getDocs(collection(db, "bookings"));
+          const matches = snap.docs
+            .map(d => ({ id: d.id, ...d.data() }))
+            .filter(b => {
+              const idMatch = String(b.bookingRef || b.id || "").toLowerCase().includes(q);
+              const phMatch = String(b.customerPhone || b.phone || "").replace(/\D/g, "").includes(q.replace(/\D/g, "") || "__none__");
+              return idMatch || phMatch;
+            })
+            .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+          if (!matches.length) {
+            out.innerHTML = `
+              <div class="knTrackCard">
+                <strong>कोई बुकिंग नहीं मिली।</strong>
+                <p class="muted" style="margin:6px 0 10px">अगर आपने अभी बुक किया है तो सीधे वॉट्सऐप सपोर्ट से स्टेटस पूछें।</p>
+                <a target="_blank" rel="noopener" href="https://wa.me/${ADMIN_WA}?text=${encodeURIComponent("Namaste KaamNear, mujhe apni booking (" + q + ") ka status janna hai.")}" class="btn small" style="background:#16a34a;color:#fff;text-decoration:none">💬 WhatsApp पर पूछें</a>
+              </div>
+            `;
+            return;
+          }
+
+          out.innerHTML = matches.slice(0, 3).map(b => {
+            const st = String(b.status || "pending").toLowerCase();
+            const step = st === "completed" ? 3 : (st === "accepted" || st === "confirmed" || st === "assigned" ? 2 : 1);
+            return `
+              <div class="knTrackCard">
+                <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+                  <strong>${b.serviceName || b.category || "KaamNear Service"}</strong>
+                  <span class="knTrackBadge">${st.toUpperCase()}</span>
+                </div>
+                <div class="muted" style="font-size:12px;margin:4px 0 10px">
+                  ID: <b>${b.bookingRef || b.id}</b> • Amount: <b>₹${b.paidAmount || b.priceEstimate || 0}</b> (${b.paymentStatus || "unpaid"})
+                </div>
+                <div class="knStepRow">
+                  <span class="${step >= 1 ? "done" : ""}">1. Booked</span>
+                  <span class="${step >= 2 ? "done" : ""}">2. Assigned</span>
+                  <span class="${step >= 3 ? "done" : ""}">3. Completed</span>
+                </div>
+              </div>
+            `;
+          }).join("");
+        } catch {
+          out.innerHTML = `
+            <div class="knTrackCard">
+              लाइव स्टेटस के लिए सीधे वॉट्सऐप सपोर्ट से जुड़ें:
+              <div style="margin-top:8px">
+                <a target="_blank" rel="noopener" href="https://wa.me/${ADMIN_WA}?text=${encodeURIComponent("Namaste KaamNear, booking status check: " + q)}" class="btn small" style="background:#16a34a;color:#fff;text-decoration:none">💬 WhatsApp Support</a>
+              </div>
+            </div>
+          `;
+        }
+      });
+    }
+    modal.classList.remove("hidden");
+  }
+
+  // 4. फ्लोटिंग "2-मिनट कॉलबैक + WhatsApp Help" विजेट
+  function mountFloatingSupport() {
+    if (document.getElementById("knFloatHelpWrap")) return;
+    const wrap = document.createElement("div");
+    wrap.id = "knFloatHelpWrap";
+    wrap.className = "knFloatHelpWrap";
+    wrap.innerHTML = `
+      <div id="knFloatCard" class="knFloatCard hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <strong>📞 2-मिनट में कॉल बैक पाएं</strong>
+          <button type="button" id="knFloatClose" style="background:none;border:none;font-size:16px;cursor:pointer;color:inherit">✕</button>
+        </div>
+        <form id="knCallbackForm" style="display:flex;flex-direction:column;gap:7px">
+          <input type="tel" id="knCbPhone" placeholder="आपका 10-अंक का मोबाइल नंबर *" maxlength="14" required />
+          <select id="knCbService">
+            <option value="Electrician">Electrician चाहिए</option>
+            <option value="Plumber">Plumber चाहिए</option>
+            <option value="AC Repair">AC Repair चाहिए</option>
+            <option value="Mobile Repair">Mobile Repair चाहिए</option>
+            <option value="Carpenter">Carpenter चाहिए</option>
+            <option value="Cleaning">Home Cleaning चाहिए</option>
+            <option value="Appliances">Appliance Repair चाहिए</option>
+            <option value="General Enquiry">अन्य जानकारी</option>
+          </select>
+          <button type="submit" id="knCbSubmit" class="btn small" style="width:100%">⚡ मुझे अभी कॉल करें</button>
+        </form>
+        <div id="knCbMsg" class="muted" style="font-size:12px;margin-top:6px"></div>
+        <div style="display:flex;gap:6px;margin-top:10px;padding-top:8px;border-top:1px dashed rgba(148,163,184,.35)">
+          <a href="tel:+91${ADMIN_PHONE}" class="btn small outline" style="flex:1;text-align:center;text-decoration:none">📞 Call</a>
+          <a href="https://wa.me/${ADMIN_WA}?text=${encodeURIComponent("Namaste KaamNear, mujhe ek service book karni hai.")}" target="_blank" rel="noopener" class="btn small" style="flex:1;text-align:center;text-decoration:none;background:#16a34a;color:#fff">💬 WhatsApp</a>
+        </div>
+      </div>
+      <button type="button" id="knFloatToggleBtn" class="knFloatToggleBtn">💬 Help / Callback</button>
+    `;
+    document.body.appendChild(wrap);
+
+    const card = document.getElementById("knFloatCard");
+    document.getElementById("knFloatToggleBtn")?.addEventListener("click", () => card.classList.toggle("hidden"));
+    document.getElementById("knFloatClose")?.addEventListener("click", () => card.classList.add("hidden"));
+
+    document.getElementById("knCallbackForm")?.addEventListener("submit", async e => {
+      e.preventDefault();
+      const phone = (document.getElementById("knCbPhone")?.value || "").replace(/\D/g, "").slice(-10);
+      const service = document.getElementById("knCbService")?.value || "General Enquiry";
+      const msgEl = document.getElementById("knCbMsg");
+      if (phone.length !== 10) {
+        msgEl.textContent = "सही 10-अंक का नंबर डालें।";
+        return;
+      }
+      const btn = document.getElementById("knCbSubmit");
+      btn.disabled = true;
+      btn.textContent = "भेजा जा रहा है...";
+
+      const reqId = `CB_${Date.now().toString().slice(-5)}`;
+      const bases = (typeof PAYMENT_API_BASES !== "undefined" && Array.isArray(PAYMENT_API_BASES) && PAYMENT_API_BASES.length)
+        ? PAYMENT_API_BASES
+        : ["https://kaamnear.onrender.com"];
+
+      for (const base of bases) {
+        try {
+          const r = await fetch(`${base}/api/new-booking-alert`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              bookingId: reqId,
+              partnerId: "CALLBACK",
+              partnerName: "Instant Callback Request",
+              category: service,
+              city: "Quick Callback",
+              price: 0,
+              customerName: "Callback Customer",
+              customerPhone: phone,
+              customerAddress: "Call customer for address",
+              preferredTime: "Immediate Callback"
+            })
+          });
+          if (r.ok) break;
+        } catch {}
+      }
+
+      document.getElementById("knCbPhone").value = "";
+      msgEl.innerHTML = `<span style="color:#15803d;font-weight:600">✅ रिक्वेस्ट (${reqId}) भेज दी गई! हमारी टीम जल्द कॉल करेगी।</span>`;
+      if (typeof notify === "function") notify("✅ कॉलबैक रिक्वेस्ट मिल गई! हम जल्द कॉल करेंगे।");
+      btn.disabled = false;
+      btn.textContent = "⚡ मुझे अभी कॉल करें";
+    });
+  }
+
+  // 5. पसंदीदा पार्टनर (❤️ Favorite Toggle) हर कार्ड पर
+  function getFavs() {
+    try { return JSON.parse(localStorage.getItem("kn_fav_partners") || "[]"); } catch { return []; }
+  }
+  function saveFavs(arr) {
+    localStorage.setItem("kn_fav_partners", JSON.stringify(arr));
+  }
+
+  function injectFavoriteHearts() {
+    const favs = getFavs();
+    document.querySelectorAll(".knHomeProCard").forEach(card => {
+      if (card.querySelector(".knFavBtn")) return;
+      const bookBtn = card.querySelector(".knHomeBookBtn");
+      const pid = bookBtn?.dataset?.hpid;
+      const head = card.querySelector(".knHomeProHead");
+      if (!pid || !head) return;
+
+      const heart = document.createElement("button");
+      heart.type = "button";
+      heart.className = `knFavBtn ${favs.includes(pid) ? "saved" : ""}`;
+      heart.title = "Save Favorite Partner";
+      heart.textContent = favs.includes(pid) ? "❤️" : "🤍";
+      heart.addEventListener("click", () => {
+        const list = getFavs();
+        const idx = list.indexOf(pid);
+        if (idx >= 0) {
+          list.splice(idx, 1);
+          heart.classList.remove("saved");
+          heart.textContent = "🤍";
+          if (typeof notify === "function") notify("पसंदीदा लिस्ट से हटाया गया।");
+        } else {
+          list.push(pid);
+          heart.classList.add("saved");
+          heart.textContent = "❤️";
+          if (typeof notify === "function") notify("❤️ पार्टनर पसंदीदा लिस्ट में सेव हो गया!");
+        }
+        saveFavs(list);
+      });
+      head.appendChild(heart);
+    });
+  }
+
+  // 6. टॉप बार में Rate Card व Track बटन + मोबाइल के लिए App-Style Bottom Bar
+  function injectUxNavigation() {
+    const nav = document.querySelector(".nav") || document.querySelector("header");
+    if (nav && !document.getElementById("knRateNavBtn")) {
+      const rateBtn = document.createElement("button");
+      rateBtn.type = "button";
+      rateBtn.id = "knRateNavBtn";
+      rateBtn.className = "btn small outline";
+      rateBtn.textContent = "📋 Rate Card";
+      rateBtn.addEventListener("click", openRateCardModal);
+
+      const trackBtn = document.createElement("button");
+      trackBtn.type = "button";
+      trackBtn.id = "knTrackNavBtn";
+      trackBtn.className = "btn small outline";
+      trackBtn.textContent = "🔎 Track";
+      trackBtn.addEventListener("click", openTrackModal);
+
+      nav.appendChild(rateBtn);
+      nav.appendChild(trackBtn);
+    }
+
+    if (!document.getElementById("knMobileBottomBar")) {
+      const bar = document.createElement("nav");
+      bar.id = "knMobileBottomBar";
+      bar.className = "knMobileBottomBar";
+      bar.innerHTML = `
+        <button type="button" data-mb="home">🏠<span>Home</span></button>
+        <button type="button" data-mb="partners">👷<span>Partners</span></button>
+        <button type="button" data-mb="rates">📋<span>Rates</span></button>
+        <button type="button" data-mb="track">🔎<span>Track</span></button>
+        <button type="button" data-mb="wallet">💰<span>Wallet</span></button>
+      `;
+      document.body.appendChild(bar);
+      bar.addEventListener("click", e => {
+        const btn = e.target.closest("button[data-mb]");
+        if (!btn) return;
+        const act = btn.dataset.mb;
+        if (act === "home") window.scrollTo({ top: 0, behavior: "smooth" });
+        if (act === "partners") document.getElementById("knHomeInlineWrap")?.scrollIntoView({ behavior: "smooth" });
+        if (act === "rates") openRateCardModal();
+        if (act === "track") openTrackModal();
+        if (act === "wallet") document.getElementById("knOpenWalletBtn")?.click();
+      });
+    }
+  }
+
+  mountFloatingSupport();
+  setInterval(() => {
+    injectUxNavigation();
+    injectFavoriteHearts();
+  }, 1200);
+})();
+// KAAMNEAR_POPUP_REMOVE_AND_UX_PRO_END

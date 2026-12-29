@@ -2462,3 +2462,188 @@ html, body {
   opacity: 0.75;
 }
 /* KAAMNEAR_HOME_INLINE_PARTNERS_END */
+
+/* KAAMNEAR_POPUP_REMOVE_AND_UX_PRO_START */
+.knUxOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100008;
+  padding: 14px;
+}
+.knUxOverlay.hidden { display: none !important; }
+.knUxBox {
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  width: 100%;
+  max-width: 560px;
+  max-height: 88vh;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.knUxHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+}
+.knUxClose {
+  background: transparent;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  cursor: pointer;
+  color: inherit;
+}
+.knUxBody {
+  padding: 14px 18px;
+  overflow-y: auto;
+}
+.knRateList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.knRateRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+.knTrackCard {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  margin-bottom: 10px;
+}
+.knTrackBadge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+.knStepRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.knStepRow span {
+  flex: 1;
+  text-align: center;
+  padding: 5px 4px;
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.16);
+  opacity: 0.65;
+}
+.knStepRow span.done {
+  background: #dcfce7;
+  color: #166534;
+  opacity: 1;
+}
+.knFavBtn {
+  background: transparent;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 999px;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+.knFloatHelpWrap {
+  position: fixed;
+  right: 18px;
+  bottom: 20px;
+  z-index: 99995;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+.knFloatToggleBtn {
+  background: linear-gradient(135deg, #16a34a, #15803d);
+  color: #ffffff;
+  border: none;
+  border-radius: 999px;
+  padding: 11px 16px;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(22, 163, 74, 0.35);
+}
+.knFloatCard {
+  width: 280px;
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22);
+}
+.knFloatCard.hidden { display: none !important; }
+.knFloatCard input, .knFloatCard select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  font-size: 13px;
+  box-sizing: border-box;
+}
+.knMobileBottomBar {
+  display: none;
+}
+@media (max-width: 768px) {
+  body { padding-bottom: 66px; }
+  .knFloatHelpWrap { bottom: 74px; right: 12px; }
+  .knMobileBottomBar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 58px;
+    background: var(--card, #ffffff);
+    color: var(--text, #0f172a);
+    border-top: 1px solid rgba(148, 163, 184, 0.28);
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    z-index: 99990;
+    box-shadow: 0 -6px 18px rgba(15, 23, 42, 0.08);
+  }
+  .knMobileBottomBar button {
+    background: none;
+    border: none;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-size: 17px;
+    cursor: pointer;
+    padding: 4px 8px;
+  }
+  .knMobileBottomBar button span {
+    font-size: 10px;
+    font-weight: 600;
+    margin-top: 2px;
+  }
+}
+/* KAAMNEAR_POPUP_REMOVE_AND_UX_PRO_END */
