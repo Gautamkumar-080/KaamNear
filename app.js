@@ -4945,3 +4945,190 @@ document.addEventListener("click", async event => {
   };
 })();
 // KAAMNEAR_FAST_PAY_CLIENT_END
+
+// KAAMNEAR_DIRECT_UPI_PRIMARY_START
+(() => {
+  const ADMIN_UPI_ID = "uttampandit9860279942-9@okaxis";
+  const ADMIN_UPI_NAME = "KaamNear";
+
+  function ensureDirectUpiModal() {
+    if (document.getElementById("knDirectUpiModal")) return;
+    const modal = document.createElement("div");
+    modal.id = "knDirectUpiModal";
+    modal.className = "knUpiOverlay hidden";
+    modal.innerHTML = `
+      <div class="knUpiBox">
+        <div class="knUpiHead">
+          <div>
+            <span class="roleBadge">0% Fee • Instant Bank Transfer</span>
+            <h3 style="margin:6px 0 2px">⚡ Direct UPI Payment</h3>
+          </div>
+          <button type="button" id="knUpiCloseBtn" class="knUpiClose" aria-label="Close">✕</button>
+        </div>
+
+        <div class="knUpiSummary">
+          <div>
+            <small class="muted">Service</small>
+            <strong id="knUpiServiceLabel">KaamNear Service</strong>
+          </div>
+          <div style="text-align:right">
+            <small class="muted">Payable Amount</small>
+            <strong id="knUpiAmountLabel" style="font-size:20px;color:#15803d">₹0</strong>
+          </div>
+        </div>
+
+        <div class="knUpiQrWrap">
+          <img id="knUpiQrImg" alt="Scan UPI QR Code" width="200" height="200" />
+          <p class="muted" style="margin:6px 0 0;font-size:12px">PhonePe, Google Pay, Paytm या BHIM से स्कैन करें</p>
+        </div>
+
+        <div class="knUpiIdRow">
+          <code id="knUpiIdText">${ADMIN_UPI_ID}</code>
+          <button type="button" id="knUpiCopyBtn" class="btn small outline">Copy UPI</button>
+        </div>
+
+        <a id="knUpiAppLink" href="#" class="btn knUpiFullBtn">📲 Open UPI App (Instant Pay)</a>
+
+        <div class="knUpiUtrBlock">
+          <label for="knUpiUtrInput" style="font-size:13px;font-weight:600;display:block;margin-bottom:6px">
+            पेमेंट के बाद 12-अंक का UTR / Ref नंबर डालें:
+          </label>
+          <input id="knUpiUtrInput" type="text" placeholder="जैसे: 436412345678" maxlength="32" />
+          <button type="button" id="knUpiConfirmBtn" class="btn knUpiFullBtn" style="margin-top:8px;background:#16a34a">
+            ✅ Confirm Instant Payment
+          </button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    document.getElementById("knUpiCloseBtn")?.addEventListener("click", () => {
+      modal.classList.add("hidden");
+    });
+
+    modal.addEventListener("click", e => {
+      if (e.target === modal) modal.classList.add("hidden");
+    });
+
+    document.getElementById("knUpiCopyBtn")?.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(ADMIN_UPI_ID);
+        if (typeof notify === "function") notify(`UPI ID कॉपी हो गई: ${ADMIN_UPI_ID}`);
+      } catch {
+        if (typeof notify === "function") notify(`UPI ID: ${ADMIN_UPI_ID}`);
+      }
+    });
+  }
+
+  let activeUpiOrder = null;
+
+  window.openDirectUpiCheckout = function ({ amount = 0, serviceName = "KaamNear Service", bookingId = "" } = {}) {
+    ensureDirectUpiModal();
+    const amt = Number(amount || 0);
+    if (!amt || amt <= 0) {
+      if (typeof notify === "function") notify("कृपया सही रकम (₹) चुनें।");
+      return;
+    }
+
+    activeUpiOrder = { amount: amt, serviceName, bookingId };
+
+    const upiUri = `upi://pay?pa=${encodeURIComponent(ADMIN_UPI_ID)}&pn=${encodeURIComponent(ADMIN_UPI_NAME)}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent("KaamNear " + serviceName)}`;
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(upiUri)}`;
+
+    document.getElementById("knUpiServiceLabel").textContent = serviceName;
+    document.getElementById("knUpiAmountLabel").textContent = `₹${amt.toLocaleString("en-IN")}`;
+    document.getElementById("knUpiQrImg").src = qrUrl;
+    document.getElementById("knUpiAppLink").href = upiUri;
+    document.getElementById("knUpiUtrInput").value = "";
+
+    document.getElementById("knDirectUpiModal").classList.remove("hidden");
+  };
+
+  document.addEventListener("click", async event => {
+    const confirmBtn = event.target.closest("#knUpiConfirmBtn");
+    if (!confirmBtn || !activeUpiOrder) return;
+
+    const utr = (document.getElementById("knUpiUtrInput")?.value || "").trim();
+    if (utr.length < 6) {
+      if (typeof notify === "function") notify("कृपया सही UTR / Transaction Ref नंबर डालें (कम से कम 6 अंक)।");
+      return;
+    }
+
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = "Confirming...";
+
+    try {
+      const { amount, serviceName, bookingId } = activeUpiOrder;
+
+      // 1. Booking ko Firestore mein PAID update karo (agar bookingId hai)
+      if (bookingId && typeof updateDoc === "function" && typeof doc === "function" && typeof db !== "undefined") {
+        await updateDoc(doc(db, "bookings", bookingId), {
+          paymentStatus: "paid",
+          paymentMethod: "Direct UPI",
+          paymentId: utr,
+          paidAmount: amount,
+          paidAt: Date.now()
+        }).catch(() => {});
+      }
+
+      // 2. Admin ko instant email alert bhejo
+      if (typeof window.sendInstantPaymentAlert === "function") {
+        await window.sendInstantPaymentAlert({
+          amount,
+          customerName: typeof getEffectiveName === "function" ? getEffectiveName() : (currentUser?.displayName || "Customer"),
+          serviceName,
+          paymentMethod: "Direct UPI (Instant Bank)",
+          paymentId: utr,
+          bookingId
+        });
+      }
+
+      document.getElementById("knDirectUpiModal")?.classList.add("hidden");
+      if (typeof notify === "function") {
+        notify(`✅ ₹${amount} Direct UPI पेमेंट कन्फर्म हो गया! UTR: ${utr}`);
+      }
+      if (typeof loadMyBookings === "function") loadMyBookings();
+      if (typeof renderPartnerStatsUI === "function") renderPartnerStatsUI();
+    } catch (err) {
+      if (typeof handleError === "function") handleError(err);
+    } finally {
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = "✅ Confirm Instant Payment";
+    }
+  });
+
+  // Har unpaid booking card mein "⚡ Direct UPI Pay" button auto-inject karo
+  function injectDirectUpiButtons() {
+    document.querySelectorAll("[data-pay-booking], [data-razorpay-booking], .payNowBtn").forEach(btn => {
+      if (btn.dataset.knUpiAttached) return;
+      btn.dataset.knUpiAttached = "1";
+
+      const upiBtn = document.createElement("button");
+      upiBtn.type = "button";
+      upiBtn.className = "btn small knDirectUpiBtn";
+      upiBtn.textContent = "⚡ Direct UPI (Instant)";
+      upiBtn.addEventListener("click", e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const bookingId = btn.dataset.payBooking || btn.dataset.razorpayBooking || btn.dataset.bookingId || "";
+        const card = btn.closest(".card, .bookingCard, .jobCard, div");
+        const amtAttr = btn.dataset.amount || btn.dataset.price || "";
+        let amount = Number(amtAttr || 0);
+        if (!amount && card) {
+          const m = (card.textContent || "").match(/₹\s*([0-9,]+)/);
+          if (m) amount = Number(m[1].replace(/,/g, ""));
+        }
+        const titleEl = card?.querySelector("h3, h4, strong");
+        const serviceName = btn.dataset.service || titleEl?.textContent?.trim() || "KaamNear Service";
+        window.openDirectUpiCheckout({ amount: amount || 10, serviceName, bookingId });
+      });
+
+      btn.insertAdjacentElement("beforebegin", upiBtn);
+    });
+  }
+
+  const obs = new MutationObserver(() => injectDirectUpiButtons());
+  obs.observe(document.body, { childList: true, subtree: true });
+  setTimeout(injectDirectUpiButtons, 800);
+})();
+// KAAMNEAR_DIRECT_UPI_PRIMARY_END
