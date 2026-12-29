@@ -14,10 +14,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=202604">
+    <link rel="stylesheet" href="style.css?v=202605">
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-    <script type="module" src="app.js?v=202604"></script>
+    <script type="module" src="app.js?v=202605"></script>
 </head>
 
 <body>
@@ -30,13 +30,17 @@
 
         <nav class="nav">
             <button data-page="home">Home</button>
-            <button data-page="provider">Become a Partner</button>
+            <button data-page="provider">Partner Hub</button>
             <button data-page="orders">My Bookings</button>
             <button data-page="profile">Profile</button>
             <button id="adminNav" data-page="admin" class="hidden">Admin Panel</button>
         </nav>
 
         <div class="account">
+            <button id="headerLocBtn" class="locChipBtn" type="button" title="Change Your Location">
+                <span>📍</span>
+                <span id="headerLocText">Set Location</span>
+            </button>
             <button id="themeToggle" class="iconBtn" type="button" title="Toggle Dark Mode">🌙</button>
 
             <!-- Logged-in Professional Profile Dropdown -->
@@ -86,7 +90,7 @@
                 <div class="heroInner">
                     <div class="pill"><span class="livePulseDot"></span> India's Smart 3D Local Service Network</div>
                     <h1>Har Kaam Ke Liye<br><span>KaamNear Hai!</span></h1>
-                    <p>Verified local professionals, 3D Live Tracking, Auto &amp; Manual Map Pin, Razorpay &amp; Direct UPI.</p>
+                    <p>Auto &amp; Manual 3D Location, Live GPS Tracking, In-App Chat, Verified Pros, Razorpay &amp; Direct UPI.</p>
 
                     <form id="searchForm" class="searchBox">
                         <div class="searchInputWrap">
@@ -114,10 +118,11 @@
                     </form>
 
                     <div class="trustRow">
-                        <span>🛡️ Verified Local Pros</span>
-                        <span>🛰️ 3D Live GPS Tracking</span>
-                        <span>💳 Razorpay &amp; Direct UPI</span>
-                        <span>🔐 4-Digit Service OTP</span>
+                        <span>🛡️ Verified Pros</span>
+                        <span>🛰️ 3D Live Tracking</span>
+                        <span>💬 Live Chat</span>
+                        <span>💳 Razorpay &amp; UPI</span>
+                        <span>🔐 OTP Verified</span>
                     </div>
                 </div>
             </div>
@@ -182,13 +187,13 @@
                     <div class="authVisual">
                         <div class="authBadge">✨ Trusted Local Network</div>
                         <h2>KaamNear mein aapka swagat hai</h2>
-                        <p>Ek hi account se 3D map par verified professionals dhundho, live track karo, apna custom profile banao aur safe online payment karo.</p>
+                        <p>Google se 1-click login karo—aapka profile &amp; photo auto-setup ho jayega, phir Auto GPS ya Manual 3D Pin set karke turant service book ya start karo.</p>
 
                         <ul class="authPerks">
-                            <li><span>⚡</span> 1-Click Google Sign-In</li>
-                            <li><span>🗺️</span> 3D Live Tracking &amp; Smart Map Pin</li>
-                            <li><span>👤</span> Executive Profile &amp; Photo Upload</li>
-                            <li><span>💳</span> Instant Razorpay, Direct UPI &amp; OTP</li>
+                            <li><span>⚡</span> Auto Profile + Gmail Photo Sync</li>
+                            <li><span>📍</span> Exact Customer Location to Partner</li>
+                            <li><span>🛰️</span> Real-Time 3D Live Tracking &amp; Chat</li>
+                            <li><span>🔐</span> 4-Digit Service OTP &amp; Razorpay Pay</li>
                         </ul>
                     </div>
 
@@ -249,7 +254,7 @@
                 <div class="profileBannerCard">
                     <div id="profileCoverBanner" class="profileCover cover-ocean">
                         <div class="coverOverlay">
-                            <span class="coverTag">KaamNear Member Card</span>
+                            <span class="coverTag">KaamNear Verified Profile</span>
                             <div id="coverThemeSwatches" class="coverSwatches" title="Change Cover Theme">
                                 <button type="button" class="swatch s-ocean" data-cover="cover-ocean" title="Ocean Blue"></button>
                                 <button type="button" class="swatch s-violet" data-cover="cover-violet" title="Royal Violet"></button>
@@ -274,12 +279,13 @@
                                 <span id="profileRoleBadge" class="roleBadge">Customer</span>
                             </div>
                             <p id="profileEmailText" class="muted" style="margin:2px 0 6px"></p>
-                            <p id="profileBioPreview" class="profileBioLine">Apna bio aur location add karein taaki booking super fast ho.</p>
+                            <p id="profileBioPreview" class="profileBioLine">Apna bio aur exact GPS location save karein taaki booking instant ho.</p>
                             <p id="profileCityPreview" class="muted" style="margin:4px 0 0;font-size:13px"></p>
                         </div>
 
                         <div class="profileTopActions">
                             <label for="photoInput" class="btn small">📸 Upload Photo</label>
+                            <button id="restoreGooglePhotoBtn" class="btn small outline hidden" type="button">🔄 Gmail Photo</button>
                             <button id="removePhotoBtn" class="btn small outline hidden" type="button">Remove</button>
                             <button id="copyUidBtn" class="btn small outline" type="button">📋 Copy ID</button>
                         </div>
@@ -336,8 +342,8 @@
                     <form id="profileForm" class="card profileFormCard">
                         <div class="cardTitleRow">
                             <div>
-                                <h2 style="margin:0">Personal &amp; Address Details</h2>
-                                <p class="muted" style="margin:4px 0 0">Save karne par booking aur partner form 1-click auto-fill hoga.</p>
+                                <h2 style="margin:0">Personal &amp; Exact Location</h2>
+                                <p class="muted" style="margin:4px 0 0">Yahi location service book karte waqt partner (AC repair / Plumber) ke paas bheji jayegi.</p>
                             </div>
                         </div>
 
@@ -364,14 +370,17 @@
                         </div>
 
                         <div class="labelRow">
-                            <label style="margin:0">Default Service Address</label>
-                            <button id="profilePickLocBtn" class="btn small outline" type="button">🗺️ Pick on 3D Map</button>
+                            <label style="margin:0">Default Service Address (Auto GPS / Manual Pin)</label>
+                            <div class="inlineBtns">
+                                <button id="profileAutoGpsBtn" class="btn small outline" type="button">🎯 Auto GPS</button>
+                                <button id="profilePickLocBtn" class="btn small outline" type="button">🗺️ Manual 3D Pin</button>
+                            </div>
                         </div>
                         <textarea id="profAddress" name="address" rows="3" maxlength="250" placeholder="Ghar ya dukan ka poora pata"></textarea>
                         <p id="profCoordsLabel" class="muted" style="margin:6px 0 0;font-size:13px"></p>
 
                         <label>Short Bio (Optional)</label>
-                        <textarea id="profBio" name="bio" rows="2" maxlength="180" placeholder="Jaise: Regular customer in Boisar / Verified Electrician"></textarea>
+                        <textarea id="profBio" name="bio" rows="2" maxlength="180" placeholder="Jaise: Home Owner in Boisar / Certified AC Technician"></textarea>
 
                         <button id="saveProfileBtn" class="btn full" type="submit">✨ Save Profile Changes</button>
                     </form>
@@ -380,7 +389,7 @@
                     <div class="profileSideCol">
                         <div class="card">
                             <h3 style="margin:0 0 6px">🎨 Instant Avatar Gallery</h3>
-                            <p class="muted" style="margin:0 0 14px">Photo upload karne ke alawa 1-click avatar bhi chun sakte ho:</p>
+                            <p class="muted" style="margin:0 0 14px">Custom photo upload karne ke alawa 1-click avatar bhi chun sakte ho:</p>
                             <div id="avatarPresets" class="avatarPresetGrid">
                                 <button type="button" class="presetBtn" data-avatar-emoji="👨‍💼" data-avatar-bg="#2563eb">👨‍💼</button>
                                 <button type="button" class="presetBtn" data-avatar-emoji="👩‍💼" data-avatar-bg="#7c3aed">👩‍💼</button>
@@ -409,12 +418,17 @@
         <!-- PROVIDER PAGE -->
         <section id="providerPage" class="page hidden">
             <div class="container narrow">
-                <h1>Become a KaamNear Partner</h1>
-                <p>Register your service with exact 3D map pin and live tracking support.</p>
+                <div class="sectionHead flexBetween" style="margin-top:0">
+                    <div>
+                        <h1 style="margin:0">KaamNear Partner Hub</h1>
+                        <p class="muted" style="margin:4px 0 0">Customer ka exact location, 3D route navigation, live GPS sharing aur OTP verification.</p>
+                    </div>
+                    <button id="partnerAvailToggle" class="btn small outline hidden" type="button">🟢 Available</button>
+                </div>
 
                 <div id="providerStatus" class="notice"></div>
                 <div id="liveShareBanner" class="liveBanner hidden">
-                    <span>📡 Live GPS Location share ho rahi hai...</span>
+                    <span>📡 Live GPS ON — Customer aapko 3D Map par live track kar raha hai!</span>
                     <button id="stopAllTrackingBtn" class="btn small outline" type="button">Stop Sharing</button>
                 </div>
 
@@ -439,7 +453,7 @@
                     </select>
 
                     <div class="labelRow">
-                        <label style="margin:0">Exact Base / Shop Location (3D Map)</label>
+                        <label style="margin:0">Exact Shop / Base Location (3D Map)</label>
                         <button id="providerPickLocBtn" class="btn small outline" type="button">📍 Auto / Manual Map Pin</button>
                     </div>
                     <p id="providerLocPreview" class="muted">Map pin set karne par aap 3D Map par aur Nearest search mein dikhenge.</p>
@@ -483,7 +497,8 @@
                 </form>
 
                 <div class="sectionHead">
-                    <h2>Jobs Assigned to You</h2>
+                    <h2>Live Customer Job Requests</h2>
+                    <p>Har job ke saath customer ka exact GPS location aur route dikhega (auto-updates live).</p>
                 </div>
                 <div id="providerJobs" class="cards"></div>
             </div>
@@ -493,7 +508,7 @@
         <section id="ordersPage" class="page hidden">
             <div class="container">
                 <h1>My Bookings</h1>
-                <p>3D live tracking, 4-digit OTP, online payment, digital receipts &amp; star ratings.</p>
+                <p>Real-time status, 3D live tracking, in-app chat, 4-digit OTP, online payment &amp; receipts.</p>
                 <div id="myBookings" class="cards"></div>
             </div>
         </section>
@@ -520,6 +535,49 @@
 
     </main>
 
+    <!-- FIRST-TIME SMART LOCATION ONBOARDING DIALOG -->
+    <dialog id="onboardingDialog">
+        <div class="dialogBody">
+            <div class="dialogHead">
+                <div>
+                    <span class="roleBadge">Step 1 of 1 • Quick Setup</span>
+                    <h2 style="margin:8px 0 4px">📍 Apni Exact Location Set Karein</h2>
+                    <p class="muted" style="margin:0">Jab aap AC Repair, Plumber ya koi bhi service book karenge, toh yahi exact location us partner ke paas chali jayegi.</p>
+                </div>
+                <button id="skipOnboardingBtn" class="iconBtn" type="button" title="Later">✕</button>
+            </div>
+
+            <div class="onboardChoiceGrid">
+                <button id="onboardAutoGpsBtn" class="choiceCard" type="button">
+                    <span class="choiceIcon">🎯</span>
+                    <strong>Auto GPS Detect</strong>
+                    <small>1 click mein abhi ki exact location pakdein</small>
+                </button>
+                <button id="onboardManualMapBtn" class="choiceCard" type="button">
+                    <span class="choiceIcon">🗺️</span>
+                    <strong>Manual 3D Map Pin</strong>
+                    <small>Map par khud pin set karke address chunein</small>
+                </button>
+            </div>
+
+            <div id="onboardSelectedBox" class="pickerAddressBox hidden">
+                <strong>✅ Selected Location</strong>
+                <p id="onboardAddrPreview" class="muted" style="margin:4px 0 0"></p>
+                <small id="onboardCoordsPreview" class="muted"></small>
+            </div>
+
+            <form id="onboardingForm">
+                <label>Mobile Number (Service updates ke liye)</label>
+                <input id="onboardPhone" pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" placeholder="10-digit mobile number">
+
+                <label>Full Address (Optional edit)</label>
+                <textarea id="onboardAddress" rows="2" placeholder="Auto GPS ya Manual Pin se apne aap bhar jayega"></textarea>
+
+                <button id="saveOnboardingBtn" class="btn full" type="submit">✅ Save &amp; Continue</button>
+            </form>
+        </div>
+    </dialog>
+
     <!-- BOOKING POPUP -->
     <dialog id="bookingDialog">
         <div class="dialogBody">
@@ -535,10 +593,13 @@
                 <input name="phone" pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" required>
 
                 <div class="labelRow">
-                    <label style="margin:0">Service Location (Auto / Manual Map)</label>
-                    <button id="bookingPickLocBtn" class="btn small outline" type="button">📍 Pick on 3D Map</button>
+                    <label style="margin:0">Exact Service Location (Partner ko yahi bheja jayega)</label>
+                    <div class="inlineBtns">
+                        <button id="bookingAutoGpsBtn" class="btn small outline" type="button">🎯 Auto GPS</button>
+                        <button id="bookingPickLocBtn" class="btn small outline" type="button">🗺️ Manual Pin</button>
+                    </div>
                 </div>
-                <p id="bookingCoordsPreview" class="muted">Map pin select karne se live tracking accurate chalega.</p>
+                <p id="bookingCoordsPreview" class="muted">Map pin select karne se partner sidha aapke ghar tak live track hoga.</p>
                 <input id="bookingLat" name="customerLat" type="hidden">
                 <input id="bookingLng" name="customerLng" type="hidden">
 
@@ -549,7 +610,7 @@
                 <input id="bookingDate" name="date" type="date" required>
 
                 <label>Problem Description</label>
-                <textarea name="note" rows="3" required></textarea>
+                <textarea name="note" rows="3" required placeholder="Jaise: Split AC cooling nahi kar raha hai"></textarea>
 
                 <label>Payment Option</label>
                 <select name="paymentMode" required>
@@ -632,9 +693,29 @@
                 <button id="trackTiltBtn" class="btn small outline" type="button">🏙️ Toggle 3D/2D</button>
                 <button id="trackFollowBtn" class="btn small outline" type="button">🎯 Auto-Follow: ON</button>
                 <button id="trackDemoMoveBtn" class="btn small outline" type="button">🛵 Demo Live Move</button>
-                <a id="trackGmapsLink" class="btn small outline linkBtn" target="_blank" rel="noopener" href="#">🧭 Google Maps</a>
+                <a id="trackGmapsLink" class="btn small outline linkBtn" target="_blank" rel="noopener" href="#">🧭 Google Maps Turn-by-Turn</a>
                 <a id="trackCallLink" class="btn small whatsappBtn linkBtn" href="#">📞 Call</a>
             </div>
+        </div>
+    </dialog>
+
+    <!-- IN-APP REAL-TIME BOOKING CHAT DIALOG -->
+    <dialog id="chatDialog">
+        <div class="dialogBody">
+            <div class="dialogHead">
+                <div>
+                    <h2 id="chatTitle" style="margin:0">💬 Live Service Chat</h2>
+                    <p id="chatSubtitle" class="muted" style="margin:3px 0 0"></p>
+                </div>
+                <button id="closeChatBtn" class="iconBtn" type="button">✕</button>
+            </div>
+
+            <div id="chatMessages" class="chatMessages"></div>
+
+            <form id="chatForm" class="chatInputRow">
+                <input id="chatInput" type="text" required maxlength="300" placeholder="Message likhein... (jaise: 5 min mein pahunch raha hoon)">
+                <button class="btn small" type="submit">Send</button>
+            </form>
         </div>
     </dialog>
 

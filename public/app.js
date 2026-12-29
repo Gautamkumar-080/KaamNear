@@ -23,6 +23,7 @@ import {
   addDoc,
   updateDoc,
   onSnapshot,
+  arrayUnion,
   increment,
   query,
   where,
@@ -67,6 +68,7 @@ let db = null;
 let googleProvider = null;
 let currentUser = null;
 let userProfile = null;
+let partnerProfile = null;
 let isAdmin = false;
 let isPartner = false;
 let registerMode = false;
@@ -77,6 +79,14 @@ let savedOnlyMode = false;
 let currentPage = "home";
 let nextPage = "home";
 let userCoords = null;
+let onboardTempLoc = null;
+let onboardingShownThisSession = false;
+
+// Live Firestore Listeners
+let myBookingsUnsub = null;
+let providerJobsUnsub = null;
+let chatUnsub = null;
+let activeChatBookingId = null;
 
 // Map instances & live tracking state
 let homeMap = null;
@@ -300,11 +310,25 @@ function showPage(page) {
   });
 
   if (page === "provider" && currentUser) loadProviderProfile();
-  if (page === "orders" && currentUser) loadMyBookings();
+  if (page === "orders" && currentUser) subscribeMyBookings();
   if (page === "profile" && currentUser) renderProfilePage();
   if (page === "admin" && isAdmin) loadAdminDashboard();
 
   window.scrollTo(0, 0);
+}
+
+function updateHeaderLocationChip() {
+  const el = $("headerLocText");
+  if (!el) return;
+  if (userProfile?.city) {
+    el.textContent = userProfile.city;
+  } else if (userProfile?.pincode) {
+    el.textContent = userProfile.pincode;
+  } else if (userCoords) {
+    el.textContent = "GPS Set";
+  } else {
+    el.textContent = "Set Location";
+  }
 }
 
 function updateHeader() {
@@ -312,6 +336,8 @@ function updateHeader() {
   $("profileMenuWrap").classList.toggle("hidden", !currentUser);
   $("adminNav").classList.toggle("hidden", !isAdmin);
   $("ddAdminBtn")?.classList.toggle("hidden", !isAdmin);
+
+  updateHeaderLocationChip();
 
   if (currentUser) {
     const label = getEffectiveName();
@@ -351,6 +377,31 @@ $("userChip")?.addEventListener("click", event => {
   const opening = dd.classList.contains("hidden");
   dd.classList.toggle("hidden", !opening);
   $("userChip").setAttribute("aria-expanded", String(opening));
+});
+
+$("headerLocBtn")?.addEventListener("click", () => {
+  openLocationPicker({
+    initialLat: userProfile?.lat || userCoords?.lat,
+    initialLng: userProfile?.lng || userCoords?.lng,
+    onConfirm: async loc => {
+      userCoords = { lat: loc.lat, lng: loc.lng };
+      if (currentUser) {
+        await persistUserProfile({
+          city: loc.city || userProfile?.city || "",
+          pincode: loc.pincode || userProfile?.pincode || "",
+          address: loc.address,
+          lat: loc.lat,
+          lng: loc.lng
+        });
+      }
+      updateHeaderLocationChip();
+      if (loc.city || loc.pincode) {
+        $("locationSearch").value = loc.city || loc.pincode;
+      }
+      notify(`Location updated: ${loc.city || loc.pincode || "Exact Pin"}`);
+      searchProviders();
+    }
+  });
 });
 
 document.addEventListener("click", event => {
@@ -556,7 +607,94 @@ $("confirmPickerBtn")?.addEventListener("click", () => {
 $("closePickerBtn")?.addEventListener("click", () => $("locationPickerDialog").close());
 $("cancelPickerBtn")?.addEventListener("click", () => $("locationPickerDialog").close());
 
-// --- 2B. HOME 3D EXPLORER MAP ---
+// --- 2B. FIRST-TIME SMART LOCATION ONBOARDING ---
+
+function maybeShowLocationOnboarding() {
+  if (!currentUser || onboardingShownThisSession) return;
+  const hasLocation = Boolean(userProfile?.lat && userProfile?.lng) || Boolean(userProfile?.address);
+  if (hasLocation) return;
+
+  onboardingShownThisSession = true;
+  onboardTempLoc = null;
+  $("onboardPhone").value = userProfile?.phone || "";
+  $("onboardAddress").value = userProfile?.address || "";
+  $("onboardSelectedBox").classList.add("hidden");
+  $("onboardingDialog").showModal();
+}
+
+function applyOnboardLocation(loc) {
+  onboardTempLoc = loc;
+  userCoords = { lat: loc.lat, lng: loc.lng };
+  $("onboardAddress").value = loc.address;
+  $("onboardAddrPreview").textContent = loc.address;
+  $("onboardCoordsPreview").textContent =
+    `GPS Pin: ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}` +
+    (loc.pincode ? ` • PIN: ${loc.pincode}` : "");
+  $("onboardSelectedBox").classList.remove("hidden");
+}
+
+$("onboardAutoGpsBtn")?.addEventListener("click", async () => {
+  const btn = $("onboardAutoGpsBtn");
+  btn.disabled = true;
+  try {
+    notify("GPS location detect ho rahi hai...");
+    const pos = await getBrowserGps();
+    const loc = await reverseGeocode(pos.lat, pos.lng);
+    applyOnboardLocation(loc);
+    notify("Auto GPS location mil gayi!");
+  } catch (err) {
+    handleError(err);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("onboardManualMapBtn")?.addEventListener("click", () => {
+  $("onboardingDialog").close();
+  openLocationPicker({
+    initialLat: userCoords?.lat,
+    initialLng: userCoords?.lng,
+    onConfirm: loc => {
+      applyOnboardLocation(loc);
+      $("onboardingDialog").showModal();
+      notify("Manual 3D Pin select ho gaya! Ab Save dabao.");
+    }
+  });
+});
+
+$("onboardingForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!currentUser) return;
+
+  const btn = $("saveOnboardingBtn");
+  btn.disabled = true;
+  try {
+    const phone = $("onboardPhone").value.trim();
+    const address = $("onboardAddress").value.trim();
+
+    await persistUserProfile({
+      phone: phone || userProfile?.phone || "",
+      address: address || onboardTempLoc?.address || userProfile?.address || "",
+      city: onboardTempLoc?.city || userProfile?.city || "",
+      pincode: onboardTempLoc?.pincode || userProfile?.pincode || "",
+      lat: onboardTempLoc?.lat ?? userProfile?.lat ?? null,
+      lng: onboardTempLoc?.lng ?? userProfile?.lng ?? null
+    });
+
+    $("onboardingDialog").close();
+    updateHeaderLocationChip();
+    notify("Location & Profile setup complete! Ab aap ready hain.");
+    if (currentPage === "profile") renderProfilePage();
+  } catch (err) {
+    handleError(err);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("skipOnboardingBtn")?.addEventListener("click", () => $("onboardingDialog").close());
+
+// --- 2C. HOME 3D EXPLORER MAP ---
 
 function ensureHome3dMap() {
   if (!window.maplibregl) return;
@@ -662,7 +800,7 @@ $("homeMapCenterBtn")?.addEventListener("click", async () => {
   }
 });
 
-// --- 2C. 3D LIVE TRACKING MODAL ---
+// --- 2D. 3D REAL-TIME LIVE TRACKING MODAL ---
 
 async function fetchRoadRoute(fromLng, fromLat, toLng, toLat) {
   try {
@@ -720,6 +858,7 @@ function drawTrackRouteLine(coords) {
 
 async function updateTrackingVisuals(job) {
   activeTrackJob = job;
+  const amProvider = currentUser && job.providerId === currentUser.uid;
 
   const custLat = Number(job.customerLat) || userCoords?.lat || DEFAULT_INDIA_CENTER[1];
   const custLng = Number(job.customerLng) || userCoords?.lng || DEFAULT_INDIA_CENTER[0];
@@ -728,17 +867,20 @@ async function updateTrackingVisuals(job) {
   const provLat = Number(live?.lat) || Number(job.providerLat) || (custLat + 0.012);
   const provLng = Number(live?.lng) || Number(job.providerLng) || (custLng + 0.01);
 
-  $("trackOtp").textContent = job.serviceOtp || "----";
+  $("trackOtp").textContent = amProvider ? "Ask Cust." : (job.serviceOtp || "----");
   $("trackLiveState").textContent = job.trackingActive
     ? "🟢 LIVE GPS ON"
     : job.status === "completed"
       ? "✅ Completed"
       : "🟡 Waiting for GPS";
 
-  const phone10 = cleanIndianPhone(job.providerPhone || job.phone);
+  const phone10 = cleanIndianPhone(amProvider ? job.phone : job.providerPhone);
   $("trackCallLink").href = phone10 ? `tel:+91${phone10}` : "#";
-  $("trackGmapsLink").href =
-    `https://www.google.com/maps/dir/?api=1&origin=${provLat},${provLng}&destination=${custLat},${custLng}`;
+  $("trackCallLink").textContent = amProvider ? "📞 Call Customer" : "📞 Call Partner";
+
+  $("trackGmapsLink").href = amProvider
+    ? `https://www.google.com/maps/dir/?api=1&destination=${custLat},${custLng}&travelmode=driving`
+    : `https://www.google.com/maps/dir/?api=1&origin=${provLat},${provLng}&destination=${custLat},${custLng}`;
 
   if (!trackMap) return;
 
@@ -747,7 +889,7 @@ async function updateTrackingVisuals(job) {
       element: createPinElement("🏠", "pinGreen")
     })
       .setLngLat([custLng, custLat])
-      .setPopup(new maplibregl.Popup().setHTML("<strong>Service Location (Customer)</strong>"))
+      .setPopup(new maplibregl.Popup().setHTML(`<strong>Customer: ${escapeHTML(job.customerName)}</strong><br><small>${escapeHTML(job.address)}</small>`))
       .addTo(trackMap);
   } else {
     trackCustomerMarker.setLngLat([custLng, custLat]);
@@ -803,8 +945,11 @@ function openLiveTracking(bookingId) {
     trackUnsub = null;
   }
 
-  $("trackTitle").textContent = `🛰️ 3D Live Track — ${cached.service}`;
-  $("trackSubtitle").textContent = `Partner: ${cached.providerName} • Address: ${cached.address}`;
+  const amProvider = currentUser && cached.providerId === currentUser.uid;
+  $("trackTitle").textContent = amProvider
+    ? `🧭 3D Route to Customer — ${cached.customerName}`
+    : `🛰️ 3D Live Track — ${cached.service}`;
+  $("trackSubtitle").textContent = `Destination: ${cached.address}`;
   $("liveTrackDialog").showModal();
 
   setTimeout(() => {
@@ -912,7 +1057,7 @@ $("trackDemoMoveBtn")?.addEventListener("click", async () => {
   }, 800);
 });
 
-// --- 2D. PROVIDER LIVE GPS SHARING ---
+// --- 2E. PROVIDER LIVE GPS SHARING ---
 
 function stopProviderLiveSharing() {
   if (geoWatchId !== null && navigator.geolocation) {
@@ -930,7 +1075,6 @@ function stopProviderLiveSharing() {
   }
 
   $("liveShareBanner")?.classList.add("hidden");
-  if (currentPage === "provider") loadProviderJobs();
 }
 
 function startProviderLiveSharing(bookingId) {
@@ -944,7 +1088,7 @@ function startProviderLiveSharing(bookingId) {
   lastGeoPushTs = 0;
   $("liveShareBanner")?.classList.remove("hidden");
 
-  notify("Live GPS sharing shuru ho gayi!");
+  notify("Live GPS ON! Customer ab aapko 3D map par live dekh sakta hai.");
 
   geoWatchId = navigator.geolocation.watchPosition(
     async pos => {
@@ -972,7 +1116,8 @@ function startProviderLiveSharing(bookingId) {
     { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
   );
 
-  loadProviderJobs();
+  // Immediately open 3D route map for partner too
+  openLiveTracking(bookingId);
 }
 
 $("stopAllTrackingBtn")?.addEventListener("click", () => {
@@ -981,7 +1126,84 @@ $("stopAllTrackingBtn")?.addEventListener("click", () => {
 });
 
 // ==================================
-// 3. EXECUTIVE PROFILE STUDIO
+// 3. IN-APP REAL-TIME BOOKING CHAT
+// ==================================
+
+function openBookingChat(bookingId) {
+  const job = bookingsCache[bookingId];
+  if (!job || !currentUser) return;
+
+  if (chatUnsub) {
+    chatUnsub();
+    chatUnsub = null;
+  }
+
+  activeChatBookingId = bookingId;
+  const amProvider = job.providerId === currentUser.uid;
+  $("chatTitle").textContent = `💬 Chat with ${amProvider ? job.customerName : job.providerName}`;
+  $("chatSubtitle").textContent = `${job.service} • ${job.date}`;
+  $("chatDialog").showModal();
+
+  chatUnsub = onSnapshot(doc(db, "bookings", bookingId), snap => {
+    if (!snap.exists()) return;
+    const data = snap.data();
+    const msgs = Array.isArray(data.messages) ? data.messages : [];
+    const box = $("chatMessages");
+
+    if (!msgs.length) {
+      box.innerHTML = `<p class="muted" style="text-align:center;margin:28px 0">Abhi koi message nahi hai. Yahan se direct baat shuru karein!</p>`;
+      return;
+    }
+
+    box.innerHTML = msgs.map(m => {
+      const mine = m.senderId === currentUser.uid;
+      const timeStr = m.at ? new Date(m.at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "";
+      return `
+        <div class="chatBubble ${mine ? "mine" : "theirs"}">
+          <div class="chatMeta">${escapeHTML(m.senderName || "User")} • ${timeStr}</div>
+          <div>${escapeHTML(m.text)}</div>
+        </div>`;
+    }).join("");
+
+    box.scrollTop = box.scrollHeight;
+  });
+}
+
+function closeBookingChat() {
+  if (chatUnsub) {
+    chatUnsub();
+    chatUnsub = null;
+  }
+  activeChatBookingId = null;
+  $("chatDialog").close();
+}
+
+$("closeChatBtn")?.addEventListener("click", closeBookingChat);
+
+$("chatForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!activeChatBookingId || !currentUser) return;
+
+  const text = $("chatInput").value.trim();
+  if (!text) return;
+  $("chatInput").value = "";
+
+  try {
+    await updateDoc(doc(db, "bookings", activeChatBookingId), {
+      messages: arrayUnion({
+        senderId: currentUser.uid,
+        senderName: getEffectiveName(),
+        text,
+        at: Date.now()
+      })
+    });
+  } catch (err) {
+    handleError(err);
+  }
+});
+
+// ==================================
+// 4. EXECUTIVE PROFILE STUDIO
 // ==================================
 
 function createEmojiAvatarDataUrl(emoji, bgColor) {
@@ -1037,18 +1259,21 @@ function compressImageToDataUrl(file, size = 260, quality = 0.82) {
 async function loadUserProfileData(user) {
   const localData = readLocalProfile(user.uid) || {};
   let remoteData = {};
+  let docExists = false;
 
   try {
     const snap = await getDoc(doc(db, "users", user.uid));
     if (snap.exists()) {
       remoteData = snap.data();
+      docExists = true;
     }
   } catch (err) {
     console.warn("Firestore users profile read fallback to local:", err);
   }
 
   userProfile = {
-    name: remoteData.name || localData.name || user.displayName || "",
+    name: remoteData.name || localData.name || user.displayName || (user.email ? user.email.split("@")[0] : ""),
+    email: user.email || remoteData.email || "",
     phone: remoteData.phone || localData.phone || "",
     city: remoteData.city || localData.city || "",
     pincode: remoteData.pincode || localData.pincode || "",
@@ -1057,7 +1282,7 @@ async function loadUserProfileData(user) {
     lng: remoteData.lng ?? localData.lng ?? null,
     bio: remoteData.bio || localData.bio || "",
     coverTheme: remoteData.coverTheme || localData.coverTheme || "cover-ocean",
-    photoData: remoteData.photoData || localData.photoData || "",
+    photoData: remoteData.photoData || localData.photoData || user.photoURL || "",
     photoRemoved: Boolean(remoteData.photoRemoved ?? localData.photoRemoved ?? false)
   };
 
@@ -1066,6 +1291,19 @@ async function loadUserProfileData(user) {
   }
 
   writeLocalProfile(user.uid, userProfile);
+
+  // Auto-create profile in Firestore on first Google/Email login
+  if (!docExists) {
+    try {
+      await setDoc(doc(db, "users", user.uid), {
+        ...userProfile,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+    } catch (err) {
+      console.warn("Auto-create profile cloud sync skipped:", err);
+    }
+  }
 }
 
 async function persistUserProfile(updates) {
@@ -1111,7 +1349,7 @@ function calcProfileCompletion() {
     Boolean(userProfile?.phone),
     Boolean(userProfile?.city),
     Boolean(userProfile?.address),
-    Boolean(userProfile?.bio || (userProfile?.lat && userProfile?.lng))
+    Boolean(userProfile?.lat && userProfile?.lng)
   ];
   const score = checks.filter(Boolean).length;
   return Math.round((score / checks.length) * 100);
@@ -1133,11 +1371,14 @@ async function renderProfilePage() {
   $("profileEmailText").textContent = currentUser.email || "";
   $("profileRoleBadge").textContent = getRoleLabel();
   $("profileBioPreview").textContent =
-    userProfile?.bio || "Apna bio aur location add karein taaki booking super fast ho.";
+    userProfile?.bio || "Apna bio aur exact GPS location save karein taaki booking instant ho.";
   $("profileCityPreview").textContent =
     userProfile?.city
       ? `📍 ${userProfile.city}${userProfile.pincode ? ` (${userProfile.pincode})` : ""}`
       : "📍 Location abhi set nahi hai";
+
+  const hasCustomOverride = Boolean(currentUser.photoURL && photo !== currentUser.photoURL);
+  $("restoreGooglePhotoBtn")?.classList.toggle("hidden", !hasCustomOverride);
 
   if (photo) {
     $("profilePhotoPreview").src = photo;
@@ -1163,8 +1404,8 @@ async function renderProfilePage() {
   $("profBio").value = userProfile?.bio || "";
   $("profCoordsLabel").textContent =
     userProfile?.lat && userProfile?.lng
-      ? `📍 Saved GPS Pin: ${Number(userProfile.lat).toFixed(5)}, ${Number(userProfile.lng).toFixed(5)}`
-      : "";
+      ? `✅ Saved Exact GPS Pin: ${Number(userProfile.lat).toFixed(5)}, ${Number(userProfile.lng).toFixed(5)}`
+      : "⚠️ GPS pin abhi set nahi hai — Auto GPS ya Manual 3D Pin dabao.";
 
   $("statSaved").textContent = String(getSavedIds().length);
 
@@ -1202,6 +1443,35 @@ $("avatarPresets")?.addEventListener("click", async event => {
   notify("Naya avatar set ho gaya!");
 });
 
+$("restoreGooglePhotoBtn")?.addEventListener("click", async () => {
+  if (!currentUser?.photoURL) return;
+  await persistUserProfile({ photoData: currentUser.photoURL, photoRemoved: false });
+  await renderProfilePage();
+  notify("Gmail profile photo wapas lag gayi!");
+});
+
+$("profileAutoGpsBtn")?.addEventListener("click", async () => {
+  const btn = $("profileAutoGpsBtn");
+  btn.disabled = true;
+  btn.textContent = "Locating...";
+  try {
+    const pos = await getBrowserGps();
+    const loc = await reverseGeocode(pos.lat, pos.lng);
+    $("profAddress").value = loc.address;
+    if (loc.city) $("profCity").value = loc.city;
+    if (loc.pincode) $("profPincode").value = loc.pincode;
+    userProfile = { ...(userProfile || {}), lat: loc.lat, lng: loc.lng };
+    userCoords = { lat: loc.lat, lng: loc.lng };
+    $("profCoordsLabel").textContent = `✅ Auto GPS Pin: ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`;
+    notify("Auto GPS address bhar gaya! Save Profile dabao.");
+  } catch (err) {
+    handleError(err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🎯 Auto GPS";
+  }
+});
+
 $("profilePickLocBtn")?.addEventListener("click", () => {
   openLocationPicker({
     initialLat: userProfile?.lat,
@@ -1212,7 +1482,7 @@ $("profilePickLocBtn")?.addEventListener("click", () => {
       if (loc.pincode) $("profPincode").value = loc.pincode;
       userProfile = { ...(userProfile || {}), lat: loc.lat, lng: loc.lng };
       userCoords = { lat: loc.lat, lng: loc.lng };
-      $("profCoordsLabel").textContent = `📍 Selected GPS Pin: ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`;
+      $("profCoordsLabel").textContent = `✅ Manual 3D Pin: ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`;
       notify("Address map se select ho gaya! Ab Save Profile dabao.");
     }
   });
@@ -1302,7 +1572,7 @@ $("profileForm")?.addEventListener("submit", async event => {
 });
 
 // ==================================
-// 4. RAZORPAY PAYMENT HELPER
+// 5. RAZORPAY & RECEIPT
 // ==================================
 
 async function payWithRazorpay({
@@ -1412,10 +1682,6 @@ async function payWithRazorpay({
   });
 }
 
-// ==================================
-// 5. PRINTABLE PAYMENT RECEIPT
-// ==================================
-
 function printReceipt(job) {
   const win = window.open("", "_blank", "width=620,height=720");
   if (!win) {
@@ -1474,8 +1740,12 @@ if (ready) {
   googleProvider.setCustomParameters({ prompt: "select_account" });
 
   onAuthStateChanged(auth, async user => {
+    if (myBookingsUnsub) { myBookingsUnsub(); myBookingsUnsub = null; }
+    if (providerJobsUnsub) { providerJobsUnsub(); providerJobsUnsub = null; }
+
     currentUser = user;
     userProfile = null;
+    partnerProfile = null;
     isAdmin = false;
     isPartner = false;
 
@@ -1488,7 +1758,10 @@ if (ready) {
           getDoc(doc(db, "providers", user.uid))
         ]);
         isAdmin = adminDoc.exists() && adminDoc.data().active === true;
-        isPartner = partnerDoc.exists() && partnerDoc.data().status === "approved";
+        if (partnerDoc.exists()) {
+          partnerProfile = partnerDoc.data();
+          isPartner = partnerProfile.status === "approved";
+        }
       } catch (error) {
         console.error("Role check error:", error);
       }
@@ -1506,6 +1779,14 @@ if (ready) {
       showPage("auth");
     } else if (user && currentPage === "profile") {
       renderProfilePage();
+    } else if (user && currentPage === "orders") {
+      subscribeMyBookings();
+    } else if (user && currentPage === "provider") {
+      loadProviderProfile();
+    }
+
+    if (user) {
+      setTimeout(maybeShowLocationOnboarding, 500);
     }
   });
 
@@ -1537,10 +1818,14 @@ async function handleSignOut() {
   try {
     closeProfileDropdown();
     stopProviderLiveSharing();
+    if (myBookingsUnsub) { myBookingsUnsub(); myBookingsUnsub = null; }
+    if (providerJobsUnsub) { providerJobsUnsub(); providerJobsUnsub = null; }
+    onboardingShownThisSession = false;
     nextPage = "home";
     await signOut(auth);
     currentUser = null;
     userProfile = null;
+    partnerProfile = null;
     isAdmin = false;
     isPartner = false;
     updateHeader();
@@ -1593,7 +1878,7 @@ $("googleLoginBtn").addEventListener("click", async () => {
 
   try {
     await signInWithPopup(auth, googleProvider);
-    notify("Google se login ho gaya!");
+    notify("Google se login ho gaya! Profile & Gmail photo auto-sync ho gayi.");
   } catch (error) {
     handleError(error);
   } finally {
@@ -1708,7 +1993,7 @@ $("voiceSearchBtn")?.addEventListener("click", () => {
   recog.interimResults = false;
   const btn = $("voiceSearchBtn");
   btn.textContent = "🔴";
-  notify("Boliye... (Jaise: Plumber Boisar ya 401501)");
+  notify("Boliye... (Jaise: AC Repair Boisar ya Plumber 401501)");
 
   recog.onresult = event => {
     const spoken = event.results[0][0].transcript.trim();
@@ -1850,6 +2135,7 @@ function renderProviders() {
   $("providerGrid").innerHTML = list.map(p => {
     const phone10 = cleanIndianPhone(p.phone);
     const isSaved = savedIds.includes(p.id);
+    const isAvail = p.isAvailable !== false;
     const avg = getAvgRating(p);
     const ratingText = avg > 0
       ? `⭐ ${avg.toFixed(1)} (${p.ratingCount})`
@@ -1882,7 +2168,7 @@ function renderProviders() {
             ${avatarHtml}
             <div>
               <h3>${escapeHTML(p.name)}</h3>
-              <p class="muted" style="margin:0">${escapeHTML(p.category)}</p>
+              <p class="muted" style="margin:0">${escapeHTML(p.category)} • <span class="${isAvail ? "availOn" : "availOff"}">${isAvail ? "🟢 Available" : "🔴 Busy"}</span></p>
             </div>
           </div>
           <div class="topRight">
@@ -1899,8 +2185,8 @@ function renderProviders() {
           <span class="muted">Starting charge • 🛰️ Live Track</span>
         </div>
 
-        <button class="btn full" data-book="${escapeHTML(p.id)}">
-          Book Now
+        <button class="btn full" data-book="${escapeHTML(p.id)}" ${isAvail ? "" : "disabled"}>
+          ${isAvail ? "Book Now" : "Currently Busy"}
         </button>
         ${contactRow}
       </article>
@@ -1909,7 +2195,7 @@ function renderProviders() {
 }
 
 // ==================================
-// 9. PROVIDER REGISTRATION
+// 9. PARTNER HUB & LIVE JOBS
 // ==================================
 
 $("providerPickLocBtn")?.addEventListener("click", () => {
@@ -1928,6 +2214,33 @@ $("providerPickLocBtn")?.addEventListener("click", () => {
     }
   });
 });
+
+$("partnerAvailToggle")?.addEventListener("click", async () => {
+  if (!currentUser || !partnerProfile) return;
+  const nextAvail = partnerProfile.isAvailable === false;
+  try {
+    await updateDoc(doc(db, "providers", currentUser.uid), {
+      isAvailable: nextAvail
+    });
+    partnerProfile.isAvailable = nextAvail;
+    updatePartnerAvailButton();
+    notify(nextAvail ? "Aap ab 🟢 Available dikh rahe hain!" : "Status 🔴 Busy set ho gaya.");
+  } catch (err) {
+    handleError(err);
+  }
+});
+
+function updatePartnerAvailButton() {
+  const btn = $("partnerAvailToggle");
+  if (!btn || !partnerProfile || partnerProfile.status !== "approved") {
+    btn?.classList.add("hidden");
+    return;
+  }
+  const avail = partnerProfile.isAvailable !== false;
+  btn.classList.remove("hidden");
+  btn.textContent = avail ? "🟢 Available (Click to Pause)" : "🔴 Busy (Click to Go Online)";
+  btn.classList.toggle("activeFilter", !avail);
+}
 
 $("providerForm").addEventListener("submit", async event => {
   event.preventDefault();
@@ -1958,6 +2271,7 @@ $("providerForm").addEventListener("submit", async event => {
     lat: latVal,
     lng: lngVal,
     photoData: getEffectivePhoto(),
+    isAvailable: true,
     ratingSum: 0,
     ratingCount: 0,
     status: "pending",
@@ -1995,8 +2309,10 @@ async function loadProviderProfile() {
     const snapshot = await getDoc(doc(db, "providers", currentUser.uid));
 
     if (!snapshot.exists()) {
+      partnerProfile = null;
+      updatePartnerAvailButton();
       $("providerForm").classList.remove("hidden");
-      $("providerStatus").textContent = "Register to become a provider.";
+      $("providerStatus").textContent = "Register to become a KaamNear Partner.";
       $("providerJobs").textContent = "No jobs yet.";
 
       const pf = $("providerForm").elements;
@@ -2007,45 +2323,77 @@ async function loadProviderProfile() {
       return;
     }
 
-    const profile = snapshot.data();
+    partnerProfile = snapshot.data();
+    updatePartnerAvailButton();
     $("providerForm").classList.add("hidden");
 
     $("providerStatus").textContent =
-      `Your provider registration status: ${profile.status}` +
-      (profile.upiId ? ` | UPI ID: ${profile.upiId}` : "");
+      `Partner Status: ${partnerProfile.status.toUpperCase()}` +
+      (partnerProfile.upiId ? ` | UPI ID: ${partnerProfile.upiId}` : "");
 
-    if (profile.status === "approved") {
-      await loadProviderJobs();
+    if (partnerProfile.status === "approved") {
+      subscribeProviderJobs();
     } else {
-      $("providerJobs").textContent = "Jobs will appear after admin approval.";
+      $("providerJobs").textContent = "Jobs will appear live here after admin approval.";
     }
   } catch (error) {
     handleError(error);
   }
 }
 
-async function loadProviderJobs() {
-  const snapshot = await getDocs(query(
+function subscribeProviderJobs() {
+  if (!currentUser) return;
+  if (providerJobsUnsub) {
+    providerJobsUnsub();
+    providerJobsUnsub = null;
+  }
+
+  const q = query(
     collection(db, "bookings"),
     where("providerId", "==", currentUser.uid),
     limit(40)
-  ));
+  );
 
-  const jobs = snapshot.docs.map(item => ({
-    id: item.id,
-    ...item.data()
-  }));
+  let firstSnap = true;
+  providerJobsUnsub = onSnapshot(q, snap => {
+    const jobs = snap.docs.map(item => ({ id: item.id, ...item.data() }));
+    jobs.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
 
-  jobs.forEach(j => { bookingsCache[j.id] = j; });
+    if (!firstSnap && snap.docChanges().some(c => c.type === "added")) {
+      notify("🔔 Nayi Customer Booking aayi hai! Exact location card par dekhein.");
+    }
+    firstSnap = false;
 
-  $("providerJobs").innerHTML = jobs.length
-    ? jobs.map(job => bookingCard(job, true)).join("")
-    : "<p>No booking requests received yet.</p>";
+    jobs.forEach(j => { bookingsCache[j.id] = j; });
+    $("providerJobs").innerHTML = jobs.length
+      ? jobs.map(job => bookingCard(job, true)).join("")
+      : "<p>Abhi koi customer booking request nahi aayi hai.</p>";
+  }, err => handleError(err));
 }
 
 // ==================================
-// 10. CUSTOMER BOOKING, OTP & PAYMENT
+// 10. CUSTOMER BOOKING, LOCATION, OTP & LIVE UPDATES
 // ==================================
+
+$("bookingAutoGpsBtn")?.addEventListener("click", async () => {
+  const btn = $("bookingAutoGpsBtn");
+  btn.disabled = true;
+  btn.textContent = "Locating...";
+  try {
+    const pos = await getBrowserGps();
+    const loc = await reverseGeocode(pos.lat, pos.lng);
+    $("bookingLat").value = loc.lat;
+    $("bookingLng").value = loc.lng;
+    $("bookingForm").elements.address.value = loc.address;
+    $("bookingCoordsPreview").textContent = `✅ Auto GPS Pin Attached (${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)})`;
+    notify("Auto GPS location booking mein lag gayi!");
+  } catch (err) {
+    handleError(err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "🎯 Auto GPS";
+  }
+});
 
 $("bookingPickLocBtn")?.addEventListener("click", () => {
   openLocationPicker({
@@ -2055,7 +2403,7 @@ $("bookingPickLocBtn")?.addEventListener("click", () => {
       $("bookingLat").value = loc.lat;
       $("bookingLng").value = loc.lng;
       $("bookingForm").elements.address.value = loc.address;
-      $("bookingCoordsPreview").textContent = `✅ Pin Confirmed (${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)})`;
+      $("bookingCoordsPreview").textContent = `✅ Manual 3D Pin Attached (${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)})`;
       notify("Service location 3D map se set ho gayi!");
     }
   });
@@ -2090,8 +2438,8 @@ function openBooking(providerId) {
   $("bookingLng").value = initLng;
   $("bookingCoordsPreview").textContent =
     initLat && initLng
-      ? `✅ GPS Pin Ready (${Number(initLat).toFixed(5)}, ${Number(initLng).toFixed(5)})`
-      : "Map pin select karne se live tracking accurate chalega.";
+      ? `✅ Saved Exact GPS Pin Ready (${Number(initLat).toFixed(5)}, ${Number(initLng).toFixed(5)})`
+      : "⚠️ Auto GPS ya Manual Pin dabakar location set karein taaki partner seedha aapke ghar aaye.";
 
   const now = new Date();
   const today = [
@@ -2117,8 +2465,23 @@ $("bookingForm").addEventListener("submit", async event => {
 
   const customerName = String(form.get("customerName")).trim();
   const phone = String(form.get("phone")).trim();
+  const addressText = String(form.get("address")).trim();
   const paymentMode = String(form.get("paymentMode") || "online");
   const priceEstimate = Number(selectedProvider.price) || 0;
+
+  let custLat = Number(form.get("customerLat")) || userProfile?.lat || userCoords?.lat || null;
+  let custLng = Number(form.get("customerLng")) || userProfile?.lng || userCoords?.lng || null;
+
+  // If user typed address manually without clicking map pin, auto-geocode it so partner still gets a real map pin!
+  if ((!custLat || !custLng) && addressText) {
+    try {
+      const geo = await forwardGeocode(addressText);
+      if (geo) {
+        custLat = geo.lat;
+        custLng = geo.lng;
+      }
+    } catch {}
+  }
 
   let paymentStatus = "pending";
   let paymentId = "";
@@ -2148,9 +2511,9 @@ $("bookingForm").addEventListener("submit", async event => {
       customerEmail: currentUser.email,
       customerName,
       phone,
-      address: String(form.get("address")).trim(),
-      customerLat: Number(form.get("customerLat")) || userCoords?.lat || null,
-      customerLng: Number(form.get("customerLng")) || userCoords?.lng || null,
+      address: addressText,
+      customerLat: custLat,
+      customerLng: custLng,
       date: String(form.get("date")),
       note: String(form.get("note")).trim(),
       providerId: selectedProvider.id,
@@ -2168,6 +2531,7 @@ $("bookingForm").addEventListener("submit", async event => {
       paymentVerified,
       serviceOtp: generateOtp(),
       trackingActive: false,
+      messages: [],
       status: "requested",
       createdAt: serverTimestamp()
     };
@@ -2177,8 +2541,8 @@ $("bookingForm").addEventListener("submit", async event => {
 
     notify(
       paymentStatus === "paid"
-        ? "Payment successful & booking confirmed!"
-        : "Booking request sent successfully."
+        ? "Payment successful! Aapki exact location partner ko bhej di gayi hai."
+        : "Booking sent! Aapki exact location partner ko bhej di gayi hai."
     );
     showPage("orders");
   } catch (error) {
@@ -2188,56 +2552,81 @@ $("bookingForm").addEventListener("submit", async event => {
   }
 });
 
-function renderStatusStepper(status) {
-  if (status === "cancelled") {
+function renderStatusStepper(job) {
+  if (job.status === "cancelled") {
     return `<div class="statusStepper cancelled">❌ Booking Cancelled</div>`;
   }
-  const s1 = ["requested", "accepted", "completed"].includes(status) ? "done" : "";
-  const s2 = ["accepted", "completed"].includes(status) ? "done" : "";
-  const s3 = status === "completed" ? "done" : "";
+  const s1 = ["requested", "accepted", "completed"].includes(job.status) ? "done" : "";
+  const s2 = ["accepted", "completed"].includes(job.status) ? "done" : "";
+  const s3 = (job.trackingActive || job.status === "completed") ? "done" : "";
+  const s4 = job.status === "completed" ? "done" : "";
 
   return `
     <div class="statusStepper">
-      <span class="step ${s1}">1. Requested</span>
+      <span class="step ${s1}">1. Booked</span>
       <span class="stepLine ${s2}"></span>
       <span class="step ${s2}">2. Accepted</span>
       <span class="stepLine ${s3}"></span>
-      <span class="step ${s3}">3. Completed</span>
+      <span class="step ${s3}">3. On Way</span>
+      <span class="stepLine ${s4}"></span>
+      <span class="step ${s4}">4. Done</span>
     </div>`;
 }
 
 function bookingCard(job, forProvider = false, forAdmin = false) {
   const payStatus = job.paymentStatus === "paid" ? "paid" : "pending";
   const amount = Number(job.priceEstimate) || 0;
+  const msgCount = Array.isArray(job.messages) ? job.messages.length : 0;
   let actions = "";
 
   if ((forProvider || forAdmin) && job.status === "requested") {
     actions += `
       <button class="btn small"
         data-booking-action="${escapeHTML(job.id)}"
-        data-next-status="accepted">Accept</button>`;
+        data-next-status="accepted">✅ Accept Job</button>`;
   }
 
   if ((forProvider || forAdmin) && job.status === "accepted") {
     actions += `
       <button class="btn small"
         data-booking-action="${escapeHTML(job.id)}"
-        data-next-status="completed">Mark Completed</button>`;
+        data-next-status="completed">🔐 Verify OTP &amp; Complete</button>`;
   }
 
+  // Provider Live GPS Sharing + Turn-by-Turn Navigation to Customer
   if (forProvider && job.status === "accepted") {
     const isSharingThis = activeShareBookingId === job.id;
     actions += `
-      <button class="btn small ${isSharingThis ? "activeFilter" : "outline"}"
+      <button class="btn small ${isSharingThis ? "activeFilter" : "trackBtn"}"
         data-toggle-share="${escapeHTML(job.id)}">
-        ${isSharingThis ? "⏹️ Stop Live GPS" : "📡 Share Live GPS"}
+        ${isSharingThis ? "⏹️ Stop Live GPS" : "📡 Start Journey (Live GPS)"}
       </button>`;
+
+    if (job.customerLat && job.customerLng) {
+      actions += `
+        <a class="btn small outline linkBtn" target="_blank" rel="noopener"
+           href="https://www.google.com/maps/dir/?api=1&destination=${job.customerLat},${job.customerLng}&travelmode=driving">
+           🧭 Go to Customer
+        </a>`;
+    }
   }
 
+  // 3D Live Tracking & Route Map
   if (job.status !== "cancelled") {
     actions += `
-      <button class="btn small trackBtn"
-        data-live-track="${escapeHTML(job.id)}">🛰️ 3D Live Track</button>`;
+      <button class="btn small outline"
+        data-live-track="${escapeHTML(job.id)}">${forProvider ? "🗺️ 3D Route Map" : "🛰️ 3D Live Track"}</button>`;
+
+    actions += `
+      <button class="btn small outline"
+        data-open-chat="${escapeHTML(job.id)}">💬 Chat${msgCount ? ` (${msgCount})` : ""}</button>`;
+  }
+
+  // Customer can cancel while still requested
+  if (!forProvider && !forAdmin && job.status === "requested") {
+    actions += `
+      <button class="btn small outline"
+        data-customer-cancel="${escapeHTML(job.id)}">❌ Cancel</button>`;
   }
 
   if (forAdmin && ["requested", "accepted"].includes(job.status)) {
@@ -2278,7 +2667,7 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
     );
     actions += `
       <a class="btn small whatsappBtn linkBtn" target="_blank" rel="noopener"
-         href="https://wa.me/91${contactPhone}?text=${waText}">💬 WhatsApp</a>`;
+         href="https://wa.me/91${contactPhone}?text=${waText}">WhatsApp</a>`;
   }
 
   let ratingBox = "";
@@ -2308,45 +2697,54 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
     ? `<span class="liveDotBadge">🟢 LIVE GPS</span>`
     : "";
 
+  const destBox = forProvider ? `
+    <div class="destLocationBox">
+      <strong>📍 Customer Destination (Yahan Jana Hai)</strong>
+      <p style="margin:4px 0 0">${escapeHTML(job.address)}</p>
+      <small class="muted">
+        ${job.customerLat && job.customerLng
+          ? `Exact GPS Pin Attached (${Number(job.customerLat).toFixed(4)}, ${Number(job.customerLng).toFixed(4)})`
+          : "Address text attached"}
+      </small>
+    </div>` : `<p>📍 Address: ${escapeHTML(job.address)}</p>`;
+
   return `
     <article class="card">
       <div class="cardTop">
         <h3>${escapeHTML(job.service)}</h3>
         <div class="topRight">${liveBadge}${otpBadge}</div>
       </div>
-      ${renderStatusStepper(job.status)}
-      <p>Provider: ${escapeHTML(job.providerName)}</p>
-      <p>Customer: ${escapeHTML(job.customerName)}</p>
-      <p>Date: ${escapeHTML(job.date)}</p>
-      <p>Address: ${escapeHTML(job.address)}</p>
-      <p>Phone: ${escapeHTML(job.phone)}</p>
+      ${renderStatusStepper(job)}
+      ${destBox}
+      <p>Provider: ${escapeHTML(job.providerName)} • Customer: ${escapeHTML(job.customerName)}</p>
+      <p>Date: ${escapeHTML(job.date)} • Phone: ${escapeHTML(job.phone)}</p>
       <p>Problem: ${escapeHTML(job.note)}</p>
-      <p>Amount: <strong>₹${escapeHTML(amount)}</strong></p>
       <p>
-        Payment:
-        <span class="payBadge ${payStatus}">
-          ${payStatus === "paid" ? "PAID" : "PENDING"}
-        </span>
+        Amount: <strong>₹${escapeHTML(amount)}</strong> •
+        <span class="payBadge ${payStatus}">${payStatus === "paid" ? "PAID" : "PENDING"}</span>
       </p>
       ${job.paymentId ? `<p class="muted">Txn ID: ${escapeHTML(job.paymentId)}</p>` : ""}
-      ${job.providerUpiId && (forAdmin || !forProvider) ? `<p class="muted">Partner UPI: ${escapeHTML(job.providerUpiId)}</p>` : ""}
       ${ratingBox}
       <div class="cardActions">${actions}</div>
     </article>`;
 }
 
-async function loadMyBookings() {
+function subscribeMyBookings() {
   if (!currentUser) return;
+  if (myBookingsUnsub) {
+    myBookingsUnsub();
+    myBookingsUnsub = null;
+  }
 
-  $("myBookings").textContent = "Loading...";
+  $("myBookings").textContent = "Loading live bookings...";
 
-  try {
-    const snapshot = await getDocs(query(
-      collection(db, "bookings"),
-      where("customerId", "==", currentUser.uid),
-      limit(40)
-    ));
+  const q = query(
+    collection(db, "bookings"),
+    where("customerId", "==", currentUser.uid),
+    limit(40)
+  );
 
+  myBookingsUnsub = onSnapshot(q, snapshot => {
     const bookings = snapshot.docs.map(item => ({
       id: item.id,
       ...item.data()
@@ -2360,10 +2758,8 @@ async function loadMyBookings() {
 
     $("myBookings").innerHTML = bookings.length
       ? bookings.map(job => bookingCard(job)).join("")
-      : "<p>You have no bookings yet.</p>";
-  } catch (error) {
-    handleError(error);
-  }
+      : "<p>You have no bookings yet. Home page se apni pehli service book karein!</p>";
+  }, error => handleError(error));
 }
 
 // ==================================
@@ -2418,8 +2814,7 @@ async function loadAdminDashboard() {
         <article class="card">
           <h3>${escapeHTML(p.name)}</h3>
           <p>${escapeHTML(p.category)}</p>
-          <p>${escapeHTML(p.city)}, ${escapeHTML(p.state)}</p>
-          <p>Pincode: ${escapeHTML(p.pincode)}</p>
+          <p>${escapeHTML(p.city)}, ${escapeHTML(p.state)} (${escapeHTML(p.pincode)})</p>
           <p>Phone: ${escapeHTML(p.phone)}</p>
           ${p.upiId ? `<p>UPI: ${escapeHTML(p.upiId)}</p>` : ""}
           <p>${escapeHTML(p.description)}</p>
@@ -2451,6 +2846,12 @@ async function loadAdminDashboard() {
 // ==================================
 
 document.addEventListener("click", async event => {
+  const chatBtn = event.target.closest("[data-open-chat]");
+  if (chatBtn) {
+    openBookingChat(chatBtn.dataset.openChat);
+    return;
+  }
+
   const trackBtn = event.target.closest("[data-live-track]");
   if (trackBtn) {
     openLiveTracking(trackBtn.dataset.liveTrack);
@@ -2465,6 +2866,26 @@ document.addEventListener("click", async event => {
       notify("Live GPS sharing band ho gayi.");
     } else {
       startProviderLiveSharing(id);
+    }
+    return;
+  }
+
+  const custCancelBtn = event.target.closest("[data-customer-cancel]");
+  if (custCancelBtn) {
+    if (!currentUser) return;
+    if (!confirm("Kya aap sach mein ye booking cancel karna chahte hain?")) return;
+    const id = custCancelBtn.dataset.customerCancel;
+    custCancelBtn.disabled = true;
+    try {
+      await updateDoc(doc(db, "bookings", id), {
+        status: "cancelled",
+        updatedAt: serverTimestamp()
+      });
+      notify("Booking cancel kar di gayi.");
+    } catch (err) {
+      handleError(err);
+    } finally {
+      custCancelBtn.disabled = false;
     }
     return;
   }
@@ -2538,7 +2959,6 @@ document.addEventListener("click", async event => {
       }
 
       notify("Thank you for rating!");
-      await loadMyBookings();
     } catch (error) {
       handleError(error);
     } finally {
@@ -2587,7 +3007,6 @@ document.addEventListener("click", async event => {
       });
 
       notify("Payment successful!");
-      await loadMyBookings();
     } catch (error) {
       handleError(error);
     } finally {
@@ -2664,6 +3083,18 @@ document.addEventListener("click", async event => {
         throw new Error("Invalid booking status change.");
       }
 
+      // Provider OTP Verification before completing job
+      if (nextStatus === "completed" && !isAdmin && booking.serviceOtp) {
+        const entered = prompt("Customer se 4-digit Service OTP pooch kar yahan enter karein:");
+        if (entered === null) {
+          jobButton.disabled = false;
+          return;
+        }
+        if (entered.trim() !== String(booking.serviceOtp)) {
+          throw new Error("Galat OTP! Customer ke booking card par likha 4-digit OTP dalein.");
+        }
+      }
+
       if (nextStatus === "completed" && activeShareBookingId === bookingId) {
         stopProviderLiveSharing();
       }
@@ -2674,12 +3105,10 @@ document.addEventListener("click", async event => {
         updatedAt: serverTimestamp()
       });
 
-      notify(`Booking updated: ${nextStatus}`);
+      notify(nextStatus === "completed" ? "✅ OTP Verified & Job Completed!" : `Booking updated: ${nextStatus}`);
 
       if (isAdmin && currentPage === "admin") {
         await loadAdminDashboard();
-      } else {
-        await loadProviderJobs();
       }
     } catch (error) {
       handleError(error);
