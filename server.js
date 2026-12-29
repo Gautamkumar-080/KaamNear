@@ -189,6 +189,100 @@ app.post("/api/notify-admin-provider", async (req, res) => {
 });
 // KAAMNEAR_ADMIN_NOTIFY_END
 
+// KAAMNEAR_INSTANT_PAYOUT_START
+app.post("/api/instant-payout", async (req, res) => {
+  try {
+    const {
+      amount,
+      mode = "upi",
+      upiId = "",
+      accountNumber = "",
+      ifsc = "",
+      beneficiaryName = "KaamNear User",
+      purpose = "payout"
+    } = req.body || {};
+
+    const amtRupees = Number(amount);
+    if (!amtRupees || amtRupees <= 0) {
+      return res.status(400).json({ ok: false, error: "Sahi amount daalein." });
+    }
+
+    const rzxKey = process.env.RAZORPAYX_KEY_ID || process.env.RAZORPAY_KEY_ID;
+    const rzxSecret = process.env.RAZORPAYX_KEY_SECRET || process.env.RAZORPAY_KEY_SECRET;
+    const accountNum = process.env.RAZORPAYX_ACCOUNT_NUMBER;
+
+    if (!rzxKey || !rzxSecret || !accountNum) {
+      return res.status(503).json({
+        ok: false,
+        error: "Instant payout ke liye Render Environment mein RAZORPAYX_KEY_ID, RAZORPAYX_KEY_SECRET aur RAZORPAYX_ACCOUNT_NUMBER set karein."
+      });
+    }
+
+    const fundAccount = mode === "bank"
+      ? {
+          account_type: "bank_account",
+          bank_account: {
+            name: beneficiaryName,
+            ifsc: String(ifsc || "").trim().toUpperCase(),
+            account_number: String(accountNumber || "").trim()
+          }
+        }
+      : {
+          account_type: "vpa",
+          vpa: {
+            address: String(upiId || "").trim()
+          }
+        };
+
+    const authHeader = "Basic " + Buffer.from(`${rzxKey}:${rzxSecret}`).toString("base64");
+    const response = await fetch("https://api.razorpay.com/v1/payouts", {
+      method: "POST",
+      headers: {
+        "Authorization": authHeader,
+        "Content-Type": "application/json",
+        "X-Payout-Idempotency": `kn_po_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
+      },
+      body: JSON.stringify({
+        account_number: accountNum,
+        amount: Math.round(amtRupees * 100),
+        currency: "INR",
+        mode: mode === "bank" ? "IMPS" : "UPI",
+        purpose: purpose,
+        queue_if_low_balance: false,
+        reference_id: `kn_${Date.now()}`,
+        narration: "KaamNear Instant Payout",
+        fund_account: {
+          contact: {
+            name: beneficiaryName,
+            type: "customer"
+          },
+          ...fundAccount
+        }
+      })
+    });
+
+    const data = await response.json();
+    if (!response.ok || data.error) {
+      return res.status(400).json({
+        ok: false,
+        error: data?.error?.description || "RazorpayX payout failed."
+      });
+    }
+
+    return res.json({
+      ok: true,
+      payoutId: data.id,
+      utr: data.utr || data.id,
+      status: data.status || "processed",
+      amount: amtRupees
+    });
+  } catch (err) {
+    console.error("Instant payout error:", err);
+    return res.status(500).json({ ok: false, error: "Server payout error." });
+  }
+});
+// KAAMNEAR_INSTANT_PAYOUT_END
+
 // Serve frontend from public/
 const publicDir = path.join(__dirname, "public");
 app.use(express.static(publicDir));

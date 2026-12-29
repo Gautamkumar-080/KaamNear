@@ -1622,82 +1622,6 @@ html, body {
 }
 /* KAAMNEAR_MOBILE_FIX_END */
 
-/* KAAMNEAR_WITHDRAW_SYSTEM_START */
-.withdrawCardPro {
-  margin: 18px 0;
-  border-left: 4px solid #16a34a;
-}
-
-.withdrawTopFlex {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.withdrawAvailBox {
-  background: rgba(22, 163, 74, 0.1);
-  border: 1px solid rgba(22, 163, 74, 0.3);
-  padding: 10px 14px;
-  border-radius: 14px;
-  text-align: right;
-}
-
-.withdrawAvailBox small {
-  display: block;
-  font-size: 11.5px;
-  color: var(--muted);
-  font-weight: 700;
-}
-
-.withdrawAvailBox strong {
-  font-size: 22px;
-  color: #16a34a;
-}
-
-.withdrawFormRow {
-  display: grid;
-  grid-template-columns: 130px 1fr auto;
-  gap: 10px;
-  align-items: center;
-}
-
-.withdrawFormRow input,
-.withdrawFormRow .btn {
-  margin: 0;
-}
-
-.withdrawHistoryWrap {
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-  display: grid;
-  gap: 8px;
-}
-
-.withdrawRowItem {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 8px 12px;
-  border-radius: 10px;
-  background: var(--light);
-  border: 1px solid var(--border);
-  font-size: 13.5px;
-}
-
-@media (max-width: 700px) {
-  .withdrawFormRow {
-    grid-template-columns: 1fr;
-  }
-  .withdrawAvailBox {
-    width: 100%;
-    text-align: left;
-  }
-}
-/* KAAMNEAR_WITHDRAW_SYSTEM_END */
 
 /* KAAMNEAR_UNIQUE_SERVICE_PROFILE_START */
 .serviceProfileShell {
@@ -1891,3 +1815,24 @@ html, body {
   }
 }
 /* KAAMNEAR_UNIQUE_SERVICE_PROFILE_END */
+
+/* KAAMNEAR_DIRECT_PAYOUT_START */
+.payoutModeRow {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.payoutModeOpt {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 6px;
+  margin: 0 !important;
+  font-size: 13px !important;
+  cursor: pointer;
+}
+.payoutModeOpt input[type="radio"] {
+  width: auto;
+  margin: 0;
+}
+/* KAAMNEAR_DIRECT_PAYOUT_END */
