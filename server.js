@@ -319,6 +319,82 @@ app.post("/api/instant-payout", async (req, res) => {
 });
 // KAAMNEAR_INSTANT_PAYOUT_END
 
+// KAAMNEAR_ADMIN_WITHDRAW_EMAIL_START
+app.post("/api/request-withdraw-email", async (req, res) => {
+  try {
+    const {
+      requestId = `WD_${Date.now().toString().slice(-6)}`,
+      partnerName = "KaamNear Partner",
+      partnerPhone = "",
+      partnerEmail = "",
+      amount = 0,
+      mode = "upi",
+      upiId = "",
+      accountNumber = "",
+      ifsc = ""
+    } = req.body || {};
+
+    const amt = Number(amount);
+    if (!amt || amt <= 0) {
+      return res.status(400).json({ ok: false, error: "सही रकम (₹) डालें।" });
+    }
+
+    const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+    if (!adminEmail) {
+      return res.status(500).json({ ok: false, error: "ADMIN_EMAIL सेट नहीं है।" });
+    }
+
+    const cleanPhone = String(partnerPhone || "").replace(/\D/g, "").slice(-10);
+    const upiPayLink = mode === "upi" && upiId
+      ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(partnerName)}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent("KaamNear Payout " + requestId)}`
+      : "";
+
+    const waMsg = `नमस्ते ${partnerName}, आपका KaamNear पेआउट ₹${amt} (Ref: ${requestId}) आपके खाते में भेज दिया गया है। धन्यवाद!`;
+    const waConfirmLink = cleanPhone
+      ? `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(waMsg)}`
+      : "";
+
+    const destHtml = mode === "bank"
+      ? `<b>Bank Account:</b> ${accountNumber}<br><b>IFSC:</b> ${ifsc}`
+      : `<b>UPI ID:</b> ${upiId}`;
+
+    const html = `
+      <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #e2e8f0;border-radius:12px;padding:20px">
+        <h2 style="margin:0 0 8px;color:#1d4ed8">💸 नई Withdrawal Request — ₹${amt}</h2>
+        <p style="margin:0 0 14px;color:#475569;font-size:13px">Request ID: <b>${requestId}</b></p>
+        <div style="background:#f8fafc;padding:12px;border-radius:8px;font-size:14px;line-height:1.6">
+          <b>Partner:</b> ${partnerName}<br>
+          <b>Phone:</b> ${partnerPhone || "N/A"}<br>
+          <b>Email:</b> ${partnerEmail || "N/A"}<br>
+          <b>Amount:</b> <span style="font-size:16px;color:#15803d;font-weight:bold">₹${amt}</span><br>
+          ${destHtml}
+        </div>
+        <div style="margin-top:16px">
+          ${upiPayLink ? `<a href="${upiPayLink}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold;margin-right:8px">⚡ 1-Click UPI Pay (₹${amt})</a>` : ""}
+          ${waConfirmLink ? `<a href="${waConfirmLink}" style="display:inline-block;background:#16a34a;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold">💬 WhatsApp Partner (Paid)</a>` : ""}
+        </div>
+      </div>
+    `;
+
+    const result = await sendEmailViaResend({
+      to: adminEmail,
+      subject: `💸 Withdraw Request: ₹${amt} - ${partnerName} (${requestId})`,
+      html,
+      text: `Withdraw Request ${requestId}: ${partnerName} requested ₹${amt} via ${mode === "bank" ? accountNumber + " / " + ifsc : upiId}.`
+    });
+
+    if (!result || result.sent === false) {
+      return res.status(500).json({ ok: false, error: result?.reason || "Email send failed" });
+    }
+
+    return res.json({ ok: true, requestId, emailSent: true });
+  } catch (err) {
+    console.error("Withdraw email alert error:", err);
+    return res.status(500).json({ ok: false, error: err?.message || "Server email error" });
+  }
+});
+// KAAMNEAR_ADMIN_WITHDRAW_EMAIL_END
+
 // Serve frontend from public/
 const publicDir = path.join(__dirname, "public");
 app.use(express.static(publicDir));

@@ -4757,3 +4757,115 @@ document.addEventListener("click", async event => {
   obs.observe(document.body, { childList: true, subtree: true });
 })();
 // KAAMNEAR_NAV_AND_PAYOUT_FIX_END
+
+// KAAMNEAR_ADMIN_UPI_WITHDRAW_START
+(() => {
+  document.addEventListener("click", async event => {
+    const sendBtn = event.target.closest("#submitWithdrawBtn");
+    if (!sendBtn) return;
+
+    event.stopImmediatePropagation();
+    if (!currentUser || !partnerProfile) return;
+
+    if (typeof loadInstantPayoutHistory === "function") loadInstantPayoutHistory();
+    const { availableBalance } = typeof computeDirectAvailableBalance === "function"
+      ? computeDirectAvailableBalance()
+      : { availableBalance: 0 };
+
+    const amt = Number(document.getElementById("withdrawAmountInput")?.value || 0);
+    const mode = document.querySelector('input[name="payoutMode"]:checked')?.value || "upi";
+    const upiId = (document.getElementById("withdrawUpiInput")?.value || "").trim();
+    const accountNumber = (document.getElementById("withdrawAccInput")?.value || "").trim();
+    const ifsc = (document.getElementById("withdrawIfscInput")?.value || "").trim().toUpperCase();
+
+    if (!amt || amt <= 0) {
+      notify("कृपया सही रकम (₹) डालें।");
+      return;
+    }
+    if (amt > availableBalance) {
+      notify(`अधिकतम ₹${availableBalance} उपलब्ध है।`);
+      return;
+    }
+    if (mode === "upi" && (!upiId || !upiId.includes("@"))) {
+      notify("कृपया सही UPI ID डालें (जैसे: name@okaxis)।");
+      return;
+    }
+    if (mode === "bank" && (!accountNumber || !ifsc)) {
+      notify("कृपया Account Number और IFSC दोनों डालें।");
+      return;
+    }
+
+    sendBtn.disabled = true;
+    sendBtn.textContent = "Sending Request...";
+
+    const requestId = `WD_${Date.now().toString().slice(-6)}`;
+
+    try {
+      let emailOk = false;
+      let lastErr = "";
+
+      for (const base of PAYMENT_API_BASES) {
+        try {
+          const resp = await fetch(`${base}/api/request-withdraw-email`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              requestId,
+              partnerName: partnerProfile.name || getEffectiveName(),
+              partnerPhone: partnerProfile.phone || "",
+              partnerEmail: currentUser.email || "",
+              amount: amt,
+              mode,
+              upiId,
+              accountNumber,
+              ifsc
+            })
+          });
+          const data = await resp.json();
+          if (resp.ok && data.ok) {
+            emailOk = true;
+            break;
+          }
+          if (data?.error) lastErr = data.error;
+        } catch (e) {
+          lastErr = e?.message || "Network error";
+        }
+      }
+
+      if (!emailOk) {
+        throw new Error(lastErr || "एडमिन को ईमेल अलर्ट नहीं जा सका। कृपया थोड़ी देर बाद दोबारा कोशिश करें।");
+      }
+
+      const destLabel = mode === "bank" ? `Bank ••${accountNumber.slice(-4)} (${ifsc})` : upiId;
+      if (typeof saveInstantPayoutEntry === "function") {
+        saveInstantPayoutEntry({
+          amount: amt,
+          mode,
+          destLabel,
+          utr: requestId,
+          payoutId: requestId,
+          status: "processed",
+          at: Date.now()
+        });
+      }
+
+      if (mode === "upi" && upiId !== (partnerProfile.upiId || "")) {
+        await updateDoc(doc(db, "providers", currentUser.uid), { upiId }).catch(() => {});
+        partnerProfile.upiId = upiId;
+      } else if (mode === "bank") {
+        await updateDoc(doc(db, "providers", currentUser.uid), { bankAccount: accountNumber, bankIfsc: ifsc }).catch(() => {});
+        partnerProfile.bankAccount = accountNumber;
+        partnerProfile.bankIfsc = ifsc;
+      }
+
+      notify(`✅ ₹${amt} की रिक्वेस्ट एडमिन को भेज दी गई है! Ref: ${requestId} (पैसा जल्द आपके खाते में आ जाएगा)`);
+      if (typeof renderPartnerStatsUI === "function") renderPartnerStatsUI();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      sendBtn.disabled = false;
+      sendBtn.textContent = "Send Now";
+    }
+  }, true);
+})();
+// KAAMNEAR_ADMIN_UPI_WITHDRAW_END
