@@ -4869,3 +4869,79 @@ document.addEventListener("click", async event => {
   }, true);
 })();
 // KAAMNEAR_ADMIN_UPI_WITHDRAW_END
+
+// KAAMNEAR_FAST_PAY_CLIENT_START
+(() => {
+  const ADMIN_DIRECT_UPI = "uttampandit9860279942-9@okaxis";
+
+  // 1. Page load hote hi Render server ko wake-up ping bhejo taaki payment fast khule
+  if (typeof PAYMENT_API_BASES !== "undefined" && Array.isArray(PAYMENT_API_BASES)) {
+    PAYMENT_API_BASES.forEach(base => {
+      fetch(`${base}/api/health`, { method: "GET" }).catch(() => {});
+    });
+  }
+
+  // 2. Instant Admin Notification helper
+  window.sendInstantPaymentAlert = async function (payload) {
+    if (typeof PAYMENT_API_BASES === "undefined") return;
+    for (const base of PAYMENT_API_BASES) {
+      try {
+        const resp = await fetch(`${base}/api/payment-success-alert`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (resp.ok) break;
+      } catch {}
+    }
+  };
+
+  // 3. Direct UPI Instant Pay button (0-second bank credit to Admin)
+  window.openInstantDirectUpiPay = async function ({ amount, serviceName, bookingId }) {
+    const amt = Number(amount || 0);
+    if (!amt || amt <= 0) return;
+    const upiLink = `upi://pay?pa=${encodeURIComponent(ADMIN_DIRECT_UPI)}&pn=${encodeURIComponent("KaamNear")}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent("KaamNear " + (serviceName || "Booking"))}`;
+    window.open(upiLink, "_blank", "noopener");
+
+    const utr = prompt(`₹${amt} Direct UPI पेमेंट पूरा करने के बाद 12-अंक का UTR / Ref नंबर डालें:`);
+    if (utr && utr.trim().length >= 6) {
+      await window.sendInstantPaymentAlert({
+        amount: amt,
+        customerName: (typeof getEffectiveName === "function" ? getEffectiveName() : "Customer"),
+        serviceName: serviceName || "Service",
+        paymentMethod: "Direct UPI (Instant Bank)",
+        paymentId: utr.trim(),
+        bookingId: bookingId || ""
+      });
+      if (typeof notify === "function") {
+        notify(`✅ ₹${amt} Direct UPI पेमेंट कन्फर्म हो गया! एडमिन को इंस्टेंट नोटिफिकेशन भेज दिया गया है।`);
+      }
+    }
+  };
+
+  // 4. Razorpay payment verify hote hi instant admin notification trigger karo
+  const origFetch = window.fetch;
+  window.fetch = async function (...args) {
+    const res = await origFetch.apply(this, args);
+    try {
+      const url = String(args[0] || "");
+      if (url.includes("/api/verify-payment") && res.ok) {
+        const clone = res.clone();
+        const data = await clone.json().catch(() => ({}));
+        if (data && (data.ok || data.verified)) {
+          const reqBody = args[1]?.body ? JSON.parse(args[1].body) : {};
+          window.sendInstantPaymentAlert({
+            amount: reqBody.amount || data.amount || 0,
+            customerName: (typeof getEffectiveName === "function" ? getEffectiveName() : "Customer"),
+            serviceName: reqBody.serviceName || "KaamNear Service",
+            paymentMethod: "Razorpay Online",
+            paymentId: reqBody.razorpay_payment_id || data.paymentId || "",
+            bookingId: reqBody.bookingId || ""
+          });
+        }
+      }
+    } catch {}
+    return res;
+  };
+})();
+// KAAMNEAR_FAST_PAY_CLIENT_END

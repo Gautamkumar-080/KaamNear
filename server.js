@@ -395,6 +395,56 @@ app.post("/api/request-withdraw-email", async (req, res) => {
 });
 // KAAMNEAR_ADMIN_WITHDRAW_EMAIL_END
 
+// KAAMNEAR_FAST_PAYMENT_NOTIFY_START
+app.get("/api/health", (req, res) => {
+  res.json({ ok: true, ts: Date.now() });
+});
+
+app.post("/api/payment-success-alert", async (req, res) => {
+  try {
+    const {
+      amount = 0,
+      customerName = "Customer",
+      serviceName = "Service",
+      paymentMethod = "Razorpay",
+      paymentId = "",
+      bookingId = ""
+    } = req.body || {};
+
+    const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+    if (!adminEmail) {
+      return res.json({ ok: true, emailSent: false });
+    }
+
+    const html = `
+      <div style="font-family:Arial,sans-serif;max-width:500px;margin:auto;border:1px solid #bbf7d0;border-radius:12px;padding:18px;background:#f0fdf4">
+        <h2 style="margin:0 0 8px;color:#15803d">💰 इंस्टेंट पेमेंट प्राप्त हुआ — ₹${amount}</h2>
+        <div style="background:#ffffff;padding:12px;border-radius:8px;font-size:14px;line-height:1.6">
+          <b>Customer:</b> ${customerName}<br>
+          <b>Service:</b> ${serviceName}<br>
+          <b>Amount:</b> <strong style="color:#15803d">₹${amount}</strong><br>
+          <b>Method:</b> ${paymentMethod}<br>
+          <b>Payment / UTR ID:</b> <code>${paymentId || "N/A"}</code><br>
+          <b>Booking ID:</b> ${bookingId || "N/A"}
+        </div>
+      </div>
+    `;
+
+    const result = await sendEmailViaResend({
+      to: adminEmail,
+      subject: `💰 Payment Received: ₹${amount} (${paymentMethod}) - ${customerName}`,
+      html,
+      text: `Payment Received: ₹${amount} from ${customerName} for ${serviceName} via ${paymentMethod}. Ref: ${paymentId}`
+    });
+
+    return res.json({ ok: true, emailSent: Boolean(result && result.sent) });
+  } catch (err) {
+    console.error("Payment alert error:", err);
+    return res.status(500).json({ ok: false, error: err?.message || "Alert error" });
+  }
+});
+// KAAMNEAR_FAST_PAYMENT_NOTIFY_END
+
 // Serve frontend from public/
 const publicDir = path.join(__dirname, "public");
 app.use(express.static(publicDir));
