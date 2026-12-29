@@ -319,148 +319,6 @@ app.post("/api/instant-payout", async (req, res) => {
 });
 // KAAMNEAR_INSTANT_PAYOUT_END
 
-// KAAMNEAR_SMART_UPI_PAGE_START
-app.get("/pay-upi", (req, res) => {
-  const upi = String(req.query.upi || "").trim();
-  const name = String(req.query.name || "KaamNear Partner").trim();
-  const amt = String(req.query.amt || "0").trim();
-  const ref = String(req.query.ref || "KaamNear Payout").trim();
-
-  if (!upi) {
-    return res.status(400).send("<h2>Invalid UPI link</h2>");
-  }
-
-  const params = `pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(name)}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent(ref)}`;
-  const upiUri = `upi://pay?${params}`;
-  const gpayUri = `tez://upi/pay?${params}`;
-  const phonepeUri = `phonepe://pay?${params}`;
-  const paytmUri = `paytmmp://pay?${params}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(upiUri)}`;
-
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.send(`<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pay ₹${amt} to ${name} - KaamNear</title>
-  <style>
-    body{font-family:system-ui,-apple-system,sans-serif;background:#f1f5f9;margin:0;padding:20px;display:flex;justify-content:center;align-items:center;min-height:100vh;box-sizing:border-box}
-    .card{background:#fff;max-width:400px;width:100%;border-radius:16px;padding:22px;box-shadow:0 12px 30px rgba(15,23,42,.12);text-align:center}
-    .amt{font-size:32px;font-weight:800;color:#15803d;margin:6px 0}
-    .meta{color:#475569;font-size:14px;margin-bottom:14px}
-    .qr{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px;display:inline-block;margin-bottom:12px}
-    .upi-box{background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:10px;font-size:14px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-    .btn{display:block;width:100%;padding:12px;border-radius:10px;text-decoration:none;font-weight:700;margin-bottom:8px;box-sizing:border-box;border:none;cursor:pointer;font-size:15px}
-    .gpay{background:#1a73e8;color:#fff}
-    .phonepe{background:#5f259f;color:#fff}
-    .paytm{background:#00baf2;color:#fff}
-    .any{background:#16a34a;color:#fff}
-    .copy{background:#e2e8f0;color:#0f172a;padding:6px 10px;border-radius:8px;border:none;font-weight:600;cursor:pointer}
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div style="font-size:12px;font-weight:700;color:#2563eb;text-transform:uppercase">KaamNear Instant Payout</div>
-    <div class="amt">₹${amt}</div>
-    <div class="meta">Pay to <b>${name}</b><br><small>Ref: ${ref}</small></div>
-    <div class="qr"><img src="${qrUrl}" width="200" height="200" alt="UPI QR" /></div>
-    <div class="upi-box">
-      <code id="u">${upi}</code>
-      <button class="copy" onclick="navigator.clipboard.writeText('${upi}');this.textContent='Copied!'">Copy</button>
-    </div>
-    <a class="btn gpay" href="${gpayUri}">Open in Google Pay</a>
-    <a class="btn phonepe" href="${phonepeUri}">Open in PhonePe</a>
-    <a class="btn paytm" href="${paytmUri}">Open in Paytm</a>
-    <a class="btn any" href="${upiUri}">Open Any UPI App</a>
-    <div style="font-size:12px;color:#64748b;margin-top:8px">Laptop par hain to phone se upar wala QR code scan karein.</div>
-  </div>
-</body>
-</html>`);
-});
-// KAAMNEAR_SMART_UPI_PAGE_END
-
-// KAAMNEAR_ADMIN_WITHDRAW_EMAIL_START
-app.post("/api/request-withdraw-email", async (req, res) => {
-  try {
-    const {
-      requestId = `WD_${Date.now().toString().slice(-6)}`,
-      partnerName = "KaamNear Partner",
-      partnerPhone = "",
-      partnerEmail = "",
-      amount = 0,
-      mode = "upi",
-      upiId = "",
-      accountNumber = "",
-      ifsc = ""
-    } = req.body || {};
-
-    const amt = Number(amount);
-    if (!amt || amt <= 0) {
-      return res.status(400).json({ ok: false, error: "सही रकम (₹) डालें।" });
-    }
-
-    const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
-    if (!adminEmail) {
-      return res.status(500).json({ ok: false, error: "ADMIN_EMAIL सेट नहीं है।" });
-    }
-
-    const cleanPhone = String(partnerPhone || "").replace(/\D/g, "").slice(-10);
-    const upiPayLink = mode === "upi" && upiId ? `https://kaamnear.onrender.com/pay-upi?upi=${encodeURIComponent(upiId)}&name=${encodeURIComponent(partnerName)}&amt=${encodeURIComponent(amt)}&ref=${encodeURIComponent("KaamNear Payout " + requestId)}` : "";
-
-    const waMsg = `नमस्ते ${partnerName}, आपका KaamNear पेआउट ₹${amt} (Ref: ${requestId}) आपके खाते में भेज दिया गया है। धन्यवाद!`;
-    const waConfirmLink = cleanPhone
-      ? `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(waMsg)}`
-      : "";
-
-        const upiQrUrl = upiPayLink
-      ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=${encodeURIComponent(upiPayLink)}`
-      : "";
-    const qrBlockHtml = upiQrUrl
-      ? `<div style="margin-top:14px;text-align:center;background:#fff;padding:12px;border:1px solid #e2e8f0;border-radius:10px"><img src="${upiQrUrl}" alt="Scan to Pay" width="180" height="180" style="display:block;margin:0 auto 6px" /><div style="font-size:12px;color:#475569">Laptop se seedha PhonePe / GPay / Paytm se scan karein</div></div>`
-      : "";
-
-    const destHtml = mode === "bank"
-      ? `<b>Bank Account:</b> ${accountNumber}<br><b>IFSC:</b> ${ifsc}`
-      : `<b>UPI ID:</b> ${upiId}`;
-
-    const html = `
-      <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #e2e8f0;border-radius:12px;padding:20px">
-        <h2 style="margin:0 0 8px;color:#1d4ed8">💸 नई Withdrawal Request — ₹${amt}</h2>
-        <p style="margin:0 0 14px;color:#475569;font-size:13px">Request ID: <b>${requestId}</b></p>
-        <div style="background:#f8fafc;padding:12px;border-radius:8px;font-size:14px;line-height:1.6">
-          <b>Partner:</b> ${partnerName}<br>
-          <b>Phone:</b> ${partnerPhone || "N/A"}<br>
-          <b>Email:</b> ${partnerEmail || "N/A"}<br>
-          <b>Amount:</b> <span style="font-size:16px;color:#15803d;font-weight:bold">₹${amt}</span><br>
-          ${destHtml}
-        </div>
-        ${qrBlockHtml}`r`n        `<div style="margin-top:16px">
-          ${upiPayLink ? `<a href="${upiPayLink}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold;margin-right:8px">⚡ 1-Click UPI Pay (₹${amt})</a>` : ""}
-          ${waConfirmLink ? `<a href="${waConfirmLink}" style="display:inline-block;background:#16a34a;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold">💬 WhatsApp Partner (Paid)</a>` : ""}
-        </div>
-      </div>
-    `;
-
-    const result = await sendEmailViaResend({
-      to: adminEmail,
-      subject: `💸 Withdraw Request: ₹${amt} - ${partnerName} (${requestId})`,
-      html,
-      text: `Withdraw Request ${requestId}: ${partnerName} requested ₹${amt} via ${mode === "bank" ? accountNumber + " / " + ifsc : upiId}.`
-    });
-
-    if (!result || result.sent === false) {
-      return res.status(500).json({ ok: false, error: result?.reason || "Email send failed" });
-    }
-
-    return res.json({ ok: true, requestId, emailSent: true });
-  } catch (err) {
-    console.error("Withdraw email alert error:", err);
-    return res.status(500).json({ ok: false, error: err?.message || "Server email error" });
-  }
-});
-// KAAMNEAR_ADMIN_WITHDRAW_EMAIL_END
-
 // KAAMNEAR_FAST_PAYMENT_NOTIFY_START
 app.get("/api/health", (req, res) => {
   res.json({ ok: true, ts: Date.now() });
@@ -510,6 +368,151 @@ app.post("/api/payment-success-alert", async (req, res) => {
   }
 });
 // KAAMNEAR_FAST_PAYMENT_NOTIFY_END
+
+// KAAMNEAR_SMART_UPI_PAGE_START
+app.get("/pay-upi", (req, res) => {
+  const upi = String(req.query.upi || "").trim();
+  const name = String(req.query.name || "KaamNear Partner").trim();
+  const amt = String(req.query.amt || "0").trim();
+  const ref = String(req.query.ref || "KaamNear Payout").trim();
+
+  if (!upi) {
+    return res.status(400).send("<h2>Invalid UPI link</h2>");
+  }
+
+  const params = `pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(name)}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent(ref)}`;
+  const upiUri = `upi://pay?${params}`;
+  const gpayUri = `tez://upi/pay?${params}`;
+  const phonepeUri = `phonepe://pay?${params}`;
+  const paytmUri = `paytmmp://pay?${params}`;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(upiUri)}`;
+
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pay ₹${amt} - KaamNear</title>
+  <style>
+    body{font-family:system-ui,-apple-system,sans-serif;background:#f1f5f9;margin:0;padding:20px;display:flex;justify-content:center;align-items:center;min-height:100vh;box-sizing:border-box}
+    .card{background:#fff;max-width:400px;width:100%;border-radius:16px;padding:22px;box-shadow:0 12px 30px rgba(15,23,42,.12);text-align:center}
+    .amt{font-size:32px;font-weight:800;color:#15803d;margin:6px 0}
+    .meta{color:#475569;font-size:14px;margin-bottom:14px}
+    .qr{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px;display:inline-block;margin-bottom:12px}
+    .upi-box{background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:10px;font-size:14px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .btn{display:block;width:100%;padding:12px;border-radius:10px;text-decoration:none;font-weight:700;margin-bottom:8px;box-sizing:border-box;font-size:15px}
+    .gpay{background:#1a73e8;color:#fff}
+    .phonepe{background:#5f259f;color:#fff}
+    .paytm{background:#00baf2;color:#fff}
+    .any{background:#16a34a;color:#fff}
+    .copy{background:#e2e8f0;color:#0f172a;padding:6px 10px;border-radius:8px;border:none;font-weight:600;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div style="font-size:12px;font-weight:700;color:#2563eb;text-transform:uppercase">KaamNear Instant Payout</div>
+    <div class="amt">₹${amt}</div>
+    <div class="meta">Pay to <b>${name}</b><br><small>Ref: ${ref}</small></div>
+    <div class="qr"><img src="${qrUrl}" width="200" height="200" alt="UPI QR" /></div>
+    <div class="upi-box">
+      <code>${upi}</code>
+      <button class="copy" onclick="navigator.clipboard.writeText('${upi}');this.textContent='Copied!'">Copy</button>
+    </div>
+    <a class="btn gpay" href="${gpayUri}">Open in Google Pay</a>
+    <a class="btn phonepe" href="${phonepeUri}">Open in PhonePe</a>
+    <a class="btn paytm" href="${paytmUri}">Open in Paytm</a>
+    <a class="btn any" href="${upiUri}">Open Any UPI App</a>
+    <div style="font-size:12px;color:#64748b;margin-top:8px">लैपटॉप पर हैं तो फोन से ऊपर वाला QR कोड स्कैन करें।</div>
+  </div>
+</body>
+</html>`);
+});
+// KAAMNEAR_SMART_UPI_PAGE_END
+
+// KAAMNEAR_ADMIN_WITHDRAW_EMAIL_START
+app.post("/api/request-withdraw-email", async (req, res) => {
+  try {
+    const {
+      requestId = `WD_${Date.now().toString().slice(-6)}`,
+      partnerName = "KaamNear Partner",
+      partnerPhone = "",
+      partnerEmail = "",
+      amount = 0,
+      mode = "upi",
+      upiId = "",
+      accountNumber = "",
+      ifsc = ""
+    } = req.body || {};
+
+    const amt = Number(amount);
+    if (!amt || amt <= 0) {
+      return res.status(400).json({ ok: false, error: "सही रकम (₹) डालें।" });
+    }
+
+    const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+    if (!adminEmail) {
+      return res.status(500).json({ ok: false, error: "ADMIN_EMAIL सेट नहीं है।" });
+    }
+
+    const cleanPhone = String(partnerPhone || "").replace(/\D/g, "").slice(-10);
+    const payPageUrl = mode === "upi" && upiId
+      ? `https://kaamnear.onrender.com/pay-upi?upi=${encodeURIComponent(upiId)}&name=${encodeURIComponent(partnerName)}&amt=${encodeURIComponent(amt)}&ref=${encodeURIComponent("KaamNear Payout " + requestId)}`
+      : "";
+
+    const rawUpi = mode === "upi" && upiId
+      ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(partnerName)}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent("KaamNear Payout " + requestId)}`
+      : "";
+    const qrImgUrl = rawUpi
+      ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=${encodeURIComponent(rawUpi)}`
+      : "";
+
+    const waMsg = `नमस्ते ${partnerName}, आपका KaamNear पेआउट ₹${amt} (Ref: ${requestId}) आपके खाते में भेज दिया गया है। धन्यवाद!`;
+    const waConfirmLink = cleanPhone
+      ? `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(waMsg)}`
+      : "";
+
+    const destHtml = mode === "bank"
+      ? `<b>Bank Account:</b> ${accountNumber}<br><b>IFSC:</b> ${ifsc}`
+      : `<b>UPI ID:</b> ${upiId}`;
+
+    const html = `
+      <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;border:1px solid #e2e8f0;border-radius:12px;padding:20px">
+        <h2 style="margin:0 0 8px;color:#1d4ed8">💸 नई Withdrawal Request — ₹${amt}</h2>
+        <p style="margin:0 0 14px;color:#475569;font-size:13px">Request ID: <b>${requestId}</b></p>
+        <div style="background:#f8fafc;padding:12px;border-radius:8px;font-size:14px;line-height:1.6">
+          <b>Partner:</b> ${partnerName}<br>
+          <b>Phone:</b> ${partnerPhone || "N/A"}<br>
+          <b>Email:</b> ${partnerEmail || "N/A"}<br>
+          <b>Amount:</b> <span style="font-size:16px;color:#15803d;font-weight:bold">₹${amt}</span><br>
+          ${destHtml}
+        </div>
+        ${qrImgUrl ? `<div style="margin-top:14px;text-align:center;background:#fff;padding:12px;border:1px solid #e2e8f0;border-radius:10px"><img src="${qrImgUrl}" width="180" height="180" alt="UPI QR" style="display:block;margin:0 auto 6px" /><div style="font-size:12px;color:#475569">लैपटॉप से सीधे PhonePe / GPay / Paytm से स्कैन करें</div></div>` : ""}
+        <div style="margin-top:16px">
+          ${payPageUrl ? `<a href="${payPageUrl}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold;margin-right:8px">⚡ Open Pay Page (₹${amt})</a>` : ""}
+          ${waConfirmLink ? `<a href="${waConfirmLink}" style="display:inline-block;background:#16a34a;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold">💬 WhatsApp Partner (Paid)</a>` : ""}
+        </div>
+      </div>
+    `;
+
+    const result = await sendEmailViaResend({
+      to: adminEmail,
+      subject: `💸 Withdraw Request: ₹${amt} - ${partnerName} (${requestId})`,
+      html,
+      text: `Withdraw Request ${requestId}: ${partnerName} requested ₹${amt}. Pay here: ${payPageUrl}`
+    });
+
+    if (!result || result.sent === false) {
+      return res.status(500).json({ ok: false, error: result?.reason || "Email send failed" });
+    }
+
+    return res.json({ ok: true, requestId, emailSent: true, payPageUrl });
+  } catch (err) {
+    console.error("Withdraw email alert error:", err);
+    return res.status(500).json({ ok: false, error: err?.message || "Server email error" });
+  }
+});
+// KAAMNEAR_ADMIN_WITHDRAW_EMAIL_END
 
 // Serve frontend from public/
 const publicDir = path.join(__dirname, "public");
