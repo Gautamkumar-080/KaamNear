@@ -319,6 +319,67 @@ app.post("/api/instant-payout", async (req, res) => {
 });
 // KAAMNEAR_INSTANT_PAYOUT_END
 
+// KAAMNEAR_SMART_UPI_PAGE_START
+app.get("/pay-upi", (req, res) => {
+  const upi = String(req.query.upi || "").trim();
+  const name = String(req.query.name || "KaamNear Partner").trim();
+  const amt = String(req.query.amt || "0").trim();
+  const ref = String(req.query.ref || "KaamNear Payout").trim();
+
+  if (!upi) {
+    return res.status(400).send("<h2>Invalid UPI link</h2>");
+  }
+
+  const params = `pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(name)}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent(ref)}`;
+  const upiUri = `upi://pay?${params}`;
+  const gpayUri = `tez://upi/pay?${params}`;
+  const phonepeUri = `phonepe://pay?${params}`;
+  const paytmUri = `paytmmp://pay?${params}`;
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(upiUri)}`;
+
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pay ₹${amt} to ${name} - KaamNear</title>
+  <style>
+    body{font-family:system-ui,-apple-system,sans-serif;background:#f1f5f9;margin:0;padding:20px;display:flex;justify-content:center;align-items:center;min-height:100vh;box-sizing:border-box}
+    .card{background:#fff;max-width:400px;width:100%;border-radius:16px;padding:22px;box-shadow:0 12px 30px rgba(15,23,42,.12);text-align:center}
+    .amt{font-size:32px;font-weight:800;color:#15803d;margin:6px 0}
+    .meta{color:#475569;font-size:14px;margin-bottom:14px}
+    .qr{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px;display:inline-block;margin-bottom:12px}
+    .upi-box{background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:10px;font-size:14px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .btn{display:block;width:100%;padding:12px;border-radius:10px;text-decoration:none;font-weight:700;margin-bottom:8px;box-sizing:border-box;border:none;cursor:pointer;font-size:15px}
+    .gpay{background:#1a73e8;color:#fff}
+    .phonepe{background:#5f259f;color:#fff}
+    .paytm{background:#00baf2;color:#fff}
+    .any{background:#16a34a;color:#fff}
+    .copy{background:#e2e8f0;color:#0f172a;padding:6px 10px;border-radius:8px;border:none;font-weight:600;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div style="font-size:12px;font-weight:700;color:#2563eb;text-transform:uppercase">KaamNear Instant Payout</div>
+    <div class="amt">₹${amt}</div>
+    <div class="meta">Pay to <b>${name}</b><br><small>Ref: ${ref}</small></div>
+    <div class="qr"><img src="${qrUrl}" width="200" height="200" alt="UPI QR" /></div>
+    <div class="upi-box">
+      <code id="u">${upi}</code>
+      <button class="copy" onclick="navigator.clipboard.writeText('${upi}');this.textContent='Copied!'">Copy</button>
+    </div>
+    <a class="btn gpay" href="${gpayUri}">Open in Google Pay</a>
+    <a class="btn phonepe" href="${phonepeUri}">Open in PhonePe</a>
+    <a class="btn paytm" href="${paytmUri}">Open in Paytm</a>
+    <a class="btn any" href="${upiUri}">Open Any UPI App</a>
+    <div style="font-size:12px;color:#64748b;margin-top:8px">Laptop par hain to phone se upar wala QR code scan karein.</div>
+  </div>
+</body>
+</html>`);
+});
+// KAAMNEAR_SMART_UPI_PAGE_END
+
 // KAAMNEAR_ADMIN_WITHDRAW_EMAIL_START
 app.post("/api/request-withdraw-email", async (req, res) => {
   try {
@@ -345,9 +406,7 @@ app.post("/api/request-withdraw-email", async (req, res) => {
     }
 
     const cleanPhone = String(partnerPhone || "").replace(/\D/g, "").slice(-10);
-    const upiPayLink = mode === "upi" && upiId
-      ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(partnerName)}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent("KaamNear Payout " + requestId)}`
-      : "";
+    const upiPayLink = mode === "upi" && upiId ? `https://kaamnear.onrender.com/pay-upi?upi=${encodeURIComponent(upiId)}&name=${encodeURIComponent(partnerName)}&amt=${encodeURIComponent(amt)}&ref=${encodeURIComponent("KaamNear Payout " + requestId)}` : "";
 
     const waMsg = `नमस्ते ${partnerName}, आपका KaamNear पेआउट ₹${amt} (Ref: ${requestId}) आपके खाते में भेज दिया गया है। धन्यवाद!`;
     const waConfirmLink = cleanPhone
