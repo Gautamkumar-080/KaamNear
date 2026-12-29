@@ -55,9 +55,8 @@ const PAYMENT_API_BASES = (
     ? [location.origin]
     : ["https://kaamnear.onrender.com", "https://api-bot-o1by.onrender.com"];
 
-// Free 3D Vector Map Style (No API Key Required)
 const MAP_3D_STYLE = "https://tiles.openfreemap.org/styles/liberty";
-const DEFAULT_INDIA_CENTER = [72.7647, 19.7969]; // Boisar / Mumbai region default
+const DEFAULT_INDIA_CENTER = [72.7647, 19.7969];
 
 const ready = Object.values(firebaseConfig).every(
   value => value && !String(value).startsWith("YOUR_")
@@ -77,7 +76,7 @@ let bookingsCache = {};
 let savedOnlyMode = false;
 let currentPage = "home";
 let nextPage = "home";
-let userCoords = null; // { lat, lng }
+let userCoords = null;
 
 // Map instances & live tracking state
 let homeMap = null;
@@ -99,7 +98,6 @@ let trackAutoFollow = true;
 let trackDemoTimer = null;
 let activeTrackJob = null;
 
-// Provider GPS broadcasting
 let activeShareBookingId = null;
 let geoWatchId = null;
 let lastGeoPushTs = 0;
@@ -211,7 +209,7 @@ function getEffectiveName() {
   return (
     userProfile?.name ||
     currentUser?.displayName ||
-    currentUser?.email ||
+    (currentUser?.email ? currentUser.email.split("@")[0] : "") ||
     "User"
   );
 }
@@ -219,6 +217,12 @@ function getEffectiveName() {
 function getEffectivePhoto() {
   if (userProfile && userProfile.photoRemoved) return "";
   return userProfile?.photoData || currentUser?.photoURL || "";
+}
+
+function getRoleLabel() {
+  if (isAdmin) return "Admin";
+  if (isPartner) return "Verified Partner";
+  return "Customer";
 }
 
 function notify(message) {
@@ -255,7 +259,14 @@ function checkFirebase() {
   return true;
 }
 
+function closeProfileDropdown() {
+  $("profileDropdown")?.classList.add("hidden");
+  $("userChip")?.setAttribute("aria-expanded", "false");
+}
+
 function showPage(page) {
+  closeProfileDropdown();
+
   if (!checkFirebase() && page !== "home" && page !== "auth") {
     return;
   }
@@ -284,6 +295,10 @@ function showPage(page) {
   const section = $(page + "Page");
   if (section) section.classList.remove("hidden");
 
+  document.querySelectorAll(".nav button[data-page], .mobileBar button[data-page]").forEach(btn => {
+    btn.classList.toggle("activeNav", btn.dataset.page === page);
+  });
+
   if (page === "provider" && currentUser) loadProviderProfile();
   if (page === "orders" && currentUser) loadMyBookings();
   if (page === "profile" && currentUser) renderProfilePage();
@@ -294,28 +309,55 @@ function showPage(page) {
 
 function updateHeader() {
   $("loginBtn").classList.toggle("hidden", !!currentUser);
-  $("logoutBtn").classList.toggle("hidden", !currentUser);
+  $("profileMenuWrap").classList.toggle("hidden", !currentUser);
   $("adminNav").classList.toggle("hidden", !isAdmin);
-  $("userChip").classList.toggle("hidden", !currentUser);
+  $("ddAdminBtn")?.classList.toggle("hidden", !isAdmin);
 
   if (currentUser) {
     const label = getEffectiveName();
     const photo = getEffectivePhoto();
+    const initial = label.trim().charAt(0).toUpperCase() || "U";
+    const role = getRoleLabel();
+
     $("userLabel").textContent = label;
+    $("userChipRole").textContent = role;
+    $("ddName").textContent = label;
+    $("ddEmail").textContent = currentUser.email || "";
+    $("ddRole").textContent = role;
 
     if (photo) {
       $("userAvatar").src = photo;
       $("userAvatar").classList.remove("hidden");
       $("userInitial").classList.add("hidden");
+
+      $("ddAvatar").src = photo;
+      $("ddAvatar").classList.remove("hidden");
+      $("ddInitial").classList.add("hidden");
     } else {
       $("userAvatar").classList.add("hidden");
       $("userInitial").classList.remove("hidden");
-      $("userInitial").textContent = label.trim().charAt(0).toUpperCase() || "U";
+      $("userInitial").textContent = initial;
+
+      $("ddAvatar").classList.add("hidden");
+      $("ddInitial").classList.remove("hidden");
+      $("ddInitial").textContent = initial;
     }
-  } else {
-    $("userLabel").textContent = "";
   }
 }
+
+$("userChip")?.addEventListener("click", event => {
+  event.stopPropagation();
+  const dd = $("profileDropdown");
+  const opening = dd.classList.contains("hidden");
+  dd.classList.toggle("hidden", !opening);
+  $("userChip").setAttribute("aria-expanded", String(opening));
+});
+
+document.addEventListener("click", event => {
+  if (!event.target.closest("#profileMenuWrap")) {
+    closeProfileDropdown();
+  }
+});
 
 // ==================================
 // 2. GEOCODING & 3D MAP HELPERS
@@ -383,7 +425,7 @@ function createPinElement(emoji, bgClass = "pinBlue") {
   return el;
 }
 
-// --- 2A. 3D LOCATION PICKER (AUTO + MANUAL) ---
+// --- 2A. 3D LOCATION PICKER ---
 
 function openLocationPicker({ initialLat, initialLng, onConfirm }) {
   if (!window.maplibregl) {
@@ -514,7 +556,7 @@ $("confirmPickerBtn")?.addEventListener("click", () => {
 $("closePickerBtn")?.addEventListener("click", () => $("locationPickerDialog").close());
 $("cancelPickerBtn")?.addEventListener("click", () => $("locationPickerDialog").close());
 
-// --- 2B. HOME PAGE 3D EXPLORER MAP ---
+// --- 2B. HOME 3D EXPLORER MAP ---
 
 function ensureHome3dMap() {
   if (!window.maplibregl) return;
@@ -591,9 +633,7 @@ $("toggle3dMapBtn")?.addEventListener("click", () => {
   const opening = wrap.classList.contains("hidden");
   wrap.classList.toggle("hidden", !opening);
   $("toggle3dMapBtn").classList.toggle("activeFilter", opening);
-  if (opening) {
-    setTimeout(ensureHome3dMap, 80);
-  }
+  if (opening) setTimeout(ensureHome3dMap, 80);
 });
 
 $("mobileMapBtn")?.addEventListener("click", () => {
@@ -622,7 +662,7 @@ $("homeMapCenterBtn")?.addEventListener("click", async () => {
   }
 });
 
-// --- 2C. 3D REAL-TIME LIVE TRACKING MODAL ---
+// --- 2C. 3D LIVE TRACKING MODAL ---
 
 async function fetchRoadRoute(fromLng, fromLat, toLng, toLat) {
   try {
@@ -788,7 +828,6 @@ function openLiveTracking(bookingId) {
 
     updateTrackingVisuals(cached);
 
-    // Real-time Firestore listener for live coordinates
     trackUnsub = onSnapshot(doc(db, "bookings", bookingId), snap => {
       if (snap.exists()) {
         const liveJob = { id: snap.id, ...snap.data() };
@@ -905,7 +944,7 @@ function startProviderLiveSharing(bookingId) {
   lastGeoPushTs = 0;
   $("liveShareBanner")?.classList.remove("hidden");
 
-  notify("Live GPS sharing shuru ho gayi! Customer 3D map par aapko track kar sakta hai.");
+  notify("Live GPS sharing shuru ho gayi!");
 
   geoWatchId = navigator.geolocation.watchPosition(
     async pos => {
@@ -942,10 +981,29 @@ $("stopAllTrackingBtn")?.addEventListener("click", () => {
 });
 
 // ==================================
-// 3. USER PROFILE & PHOTO COMPRESSION
+// 3. EXECUTIVE PROFILE STUDIO
 // ==================================
 
-function compressImageToDataUrl(file, size = 240, quality = 0.78) {
+function createEmojiAvatarDataUrl(emoji, bgColor) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 240;
+  canvas.height = 240;
+  const ctx = canvas.getContext("2d");
+
+  const grad = ctx.createLinearGradient(0, 0, 240, 240);
+  grad.addColorStop(0, bgColor);
+  grad.addColorStop(1, "#0f172a");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 240, 240);
+
+  ctx.font = "112px 'Segoe UI Emoji', 'Apple Color Emoji', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(emoji, 120, 128);
+  return canvas.toDataURL("image/png");
+}
+
+function compressImageToDataUrl(file, size = 260, quality = 0.82) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith("image/")) {
       reject(new Error("Please select a valid image file (JPG/PNG/WebP)."));
@@ -998,6 +1056,7 @@ async function loadUserProfileData(user) {
     lat: remoteData.lat ?? localData.lat ?? null,
     lng: remoteData.lng ?? localData.lng ?? null,
     bio: remoteData.bio || localData.bio || "",
+    coverTheme: remoteData.coverTheme || localData.coverTheme || "cover-ocean",
     photoData: remoteData.photoData || localData.photoData || "",
     photoRemoved: Boolean(remoteData.photoRemoved ?? localData.photoRemoved ?? false)
   };
@@ -1045,21 +1104,40 @@ async function persistUserProfile(updates) {
   return syncedToCloud;
 }
 
+function calcProfileCompletion() {
+  const checks = [
+    Boolean(getEffectiveName() && getEffectiveName() !== "User"),
+    Boolean(getEffectivePhoto()),
+    Boolean(userProfile?.phone),
+    Boolean(userProfile?.city),
+    Boolean(userProfile?.address),
+    Boolean(userProfile?.bio || (userProfile?.lat && userProfile?.lng))
+  ];
+  const score = checks.filter(Boolean).length;
+  return Math.round((score / checks.length) * 100);
+}
+
 async function renderProfilePage() {
   if (!currentUser) return;
 
   const name = getEffectiveName();
   const photo = getEffectivePhoto();
+  const coverTheme = userProfile?.coverTheme || "cover-ocean";
+
+  $("profileCoverBanner").className = `profileCover ${coverTheme}`;
+  document.querySelectorAll(".swatch").forEach(btn => {
+    btn.classList.toggle("activeSwatch", btn.dataset.cover === coverTheme);
+  });
 
   $("profileDisplayName").textContent = name;
   $("profileEmailText").textContent = currentUser.email || "";
-
-  const roleText = isAdmin
-    ? "Admin"
-    : isPartner
-      ? "Verified Partner"
-      : "Customer";
-  $("profileRoleBadge").textContent = roleText;
+  $("profileRoleBadge").textContent = getRoleLabel();
+  $("profileBioPreview").textContent =
+    userProfile?.bio || "Apna bio aur location add karein taaki booking super fast ho.";
+  $("profileCityPreview").textContent =
+    userProfile?.city
+      ? `📍 ${userProfile.city}${userProfile.pincode ? ` (${userProfile.pincode})` : ""}`
+      : "📍 Location abhi set nahi hai";
 
   if (photo) {
     $("profilePhotoPreview").src = photo;
@@ -1072,6 +1150,10 @@ async function renderProfilePage() {
     $("profileBigInitial").textContent = name.trim().charAt(0).toUpperCase() || "U";
     $("removePhotoBtn").classList.add("hidden");
   }
+
+  const pct = calcProfileCompletion();
+  $("profileCompletionText").textContent = `${pct}%`;
+  $("profileCompletionFill").style.width = `${pct}%`;
 
   $("profName").value = userProfile?.name || currentUser.displayName || "";
   $("profPhone").value = userProfile?.phone || "";
@@ -1093,12 +1175,32 @@ async function renderProfilePage() {
       limit(50)
     ));
     const list = snap.docs.map(d => d.data());
+    const paid = list.filter(b => b.paymentStatus === "paid");
+    const spent = paid.reduce((acc, b) => acc + Number(b.priceEstimate || 0), 0);
     $("statBookings").textContent = String(list.length);
-    $("statPaid").textContent = String(list.filter(b => b.paymentStatus === "paid").length);
+    $("statPaid").textContent = String(paid.length);
+    $("statSpent").textContent = `₹${spent.toLocaleString("en-IN")}`;
   } catch (err) {
     console.warn("Profile stats load skipped:", err);
   }
 }
+
+$("coverThemeSwatches")?.addEventListener("click", async event => {
+  const btn = event.target.closest("[data-cover]");
+  if (!btn || !currentUser) return;
+  await persistUserProfile({ coverTheme: btn.dataset.cover });
+  await renderProfilePage();
+  notify("Profile cover theme update ho gayi!");
+});
+
+$("avatarPresets")?.addEventListener("click", async event => {
+  const btn = event.target.closest("[data-avatar-emoji]");
+  if (!btn || !currentUser) return;
+  const dataUrl = createEmojiAvatarDataUrl(btn.dataset.avatarEmoji, btn.dataset.avatarBg);
+  await persistUserProfile({ photoData: dataUrl, photoRemoved: false });
+  await renderProfilePage();
+  notify("Naya avatar set ho gaya!");
+});
 
 $("profilePickLocBtn")?.addEventListener("click", () => {
   openLocationPicker({
@@ -1111,7 +1213,7 @@ $("profilePickLocBtn")?.addEventListener("click", () => {
       userProfile = { ...(userProfile || {}), lat: loc.lat, lng: loc.lng };
       userCoords = { lat: loc.lat, lng: loc.lng };
       $("profCoordsLabel").textContent = `📍 Selected GPS Pin: ${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`;
-      notify("Profile address map se select ho gaya! Ab Save Profile dabao.");
+      notify("Address map se select ho gaya! Ab Save Profile dabao.");
     }
   });
 });
@@ -1123,16 +1225,9 @@ $("photoInput")?.addEventListener("change", async event => {
   try {
     notify("Photo upload ho rahi hai...");
     const photoData = await compressImageToDataUrl(file);
-    const cloudSaved = await persistUserProfile({
-      photoData,
-      photoRemoved: false
-    });
+    await persistUserProfile({ photoData, photoRemoved: false });
     await renderProfilePage();
-    notify(
-      cloudSaved
-        ? "Profile photo update ho gayi!"
-        : "Profile photo save ho gayi!"
-    );
+    notify("Profile photo update ho gayi!");
   } catch (error) {
     handleError(error);
   } finally {
@@ -1186,7 +1281,7 @@ $("profileForm")?.addEventListener("submit", async event => {
       await updateProfile(currentUser, { displayName: name });
     }
 
-    const cloudSaved = await persistUserProfile({
+    await persistUserProfile({
       name,
       phone,
       city,
@@ -1198,7 +1293,7 @@ $("profileForm")?.addEventListener("submit", async event => {
     });
 
     await renderProfilePage();
-    notify(cloudSaved ? "Profile save ho gayi!" : "Profile device par save ho gayi!");
+    notify("Profile successfully save ho gayi!");
   } catch (error) {
     handleError(error);
   } finally {
@@ -1421,7 +1516,7 @@ if (ready) {
 }
 
 // ==================================
-// 7. NAVIGATION & PRO AUTH
+// 7. NAVIGATION & AUTH
 // ==================================
 
 document.querySelectorAll("[data-page]").forEach(button => {
@@ -1436,10 +1531,11 @@ $("loginBtn").addEventListener("click", () => {
   showPage("auth");
 });
 
-$("logoutBtn").addEventListener("click", async () => {
+async function handleSignOut() {
   if (!checkFirebase()) return;
 
   try {
+    closeProfileDropdown();
     stopProviderLiveSharing();
     nextPage = "home";
     await signOut(auth);
@@ -1453,7 +1549,9 @@ $("logoutBtn").addEventListener("click", async () => {
   } catch (error) {
     handleError(error);
   }
-});
+}
+
+$("ddLogoutBtn")?.addEventListener("click", handleSignOut);
 
 function setAuthMode(createAccount) {
   registerMode = createAccount;
@@ -1755,7 +1853,7 @@ function renderProviders() {
     const avg = getAvgRating(p);
     const ratingText = avg > 0
       ? `⭐ ${avg.toFixed(1)} (${p.ratingCount})`
-      : "🆕 Verified";
+      : "✓ Verified";
 
     const distKm = userCoords && p.lat && p.lng
       ? calcDistanceKm(userCoords.lat, userCoords.lng, Number(p.lat), Number(p.lng))
@@ -1778,7 +1876,7 @@ function renderProviders() {
       </div>` : "";
 
     return `
-      <article class="card">
+      <article class="card proCard">
         <div class="cardTop">
           <div class="providerIdentity">
             ${avatarHtml}
@@ -1794,10 +1892,12 @@ function renderProviders() {
             </button>
           </div>
         </div>
-        <p>📍 ${escapeHTML(p.city)}, ${escapeHTML(p.state)} (${escapeHTML(p.pincode)})${distKm !== null ? ` • <strong>${distKm.toFixed(1)} km away</strong>` : ""}</p>
-        <p>${escapeHTML(p.description)}</p>
-        <p class="price">From ₹${escapeHTML(p.price)}</p>
-        <p class="muted">💳 Online Pay • 🛰️ 3D Live Tracking Ready</p>
+        <p class="locLine">📍 ${escapeHTML(p.city)}, ${escapeHTML(p.state)} (${escapeHTML(p.pincode)})${distKm !== null ? ` • <strong>${distKm.toFixed(1)} km away</strong>` : ""}</p>
+        <p class="descLine">${escapeHTML(p.description)}</p>
+        <div class="priceRow">
+          <span class="price">₹${escapeHTML(p.price)}</span>
+          <span class="muted">Starting charge • 🛰️ Live Track</span>
+        </div>
 
         <button class="btn full" data-book="${escapeHTML(p.id)}">
           Book Now
@@ -2125,7 +2225,6 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
         data-next-status="completed">Mark Completed</button>`;
   }
 
-  // Provider Live GPS Sharing toggle
   if (forProvider && job.status === "accepted") {
     const isSharingThis = activeShareBookingId === job.id;
     actions += `
@@ -2135,7 +2234,6 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
       </button>`;
   }
 
-  // 3D Live Tracking button for Customer, Provider & Admin
   if (job.status !== "cancelled") {
     actions += `
       <button class="btn small trackBtn"
@@ -2310,22 +2408,10 @@ async function loadAdminDashboard() {
     );
 
     $("adminStats").innerHTML = `
-      <div class="stat">
-        <strong>${providers.length}</strong>
-        Pending Approvals
-      </div>
-      <div class="stat">
-        <strong>${bookings.length}</strong>
-        Recent Bookings
-      </div>
-      <div class="stat">
-        <strong>${paidBookings.length}</strong>
-        Paid Orders
-      </div>
-      <div class="stat">
-        <strong>₹${totalRevenue.toLocaleString("en-IN")}</strong>
-        Online Revenue
-      </div>`;
+      <div class="stat"><strong>${providers.length}</strong>Pending Approvals</div>
+      <div class="stat"><strong>${bookings.length}</strong>Recent Bookings</div>
+      <div class="stat"><strong>${paidBookings.length}</strong>Paid Orders</div>
+      <div class="stat"><strong>₹${totalRevenue.toLocaleString("en-IN")}</strong>Online Revenue</div>`;
 
     $("pendingProviders").innerHTML = providers.length
       ? providers.map(p => `

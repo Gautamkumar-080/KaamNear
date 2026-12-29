@@ -9,18 +9,24 @@
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>KaamNear - India's 3D Local Service Platform</title>
+    <title>KaamNear - India's Smart 3D Local Service Platform</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=202604">
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-    <script type="module" src="app.js"></script>
+    <script type="module" src="app.js?v=202604"></script>
 </head>
 
 <body>
 
     <header class="header">
-        <a href="#" class="logo" data-page="home">Kaam<span>Near</span></a>
+        <a href="#" class="logo" data-page="home">
+            <span class="logoMark">K</span>
+            <span class="logoWord">Kaam<span>Near</span></span>
+        </a>
 
         <nav class="nav">
             <button data-page="home">Home</button>
@@ -32,13 +38,43 @@
 
         <div class="account">
             <button id="themeToggle" class="iconBtn" type="button" title="Toggle Dark Mode">🌙</button>
-            <button id="userChip" class="userChip hidden" type="button" data-page="profile" title="Open My Profile">
-                <img id="userAvatar" class="avatar hidden" alt="User">
-                <span id="userInitial" class="avatarFallback">U</span>
-                <span id="userLabel"></span>
-            </button>
-            <button id="loginBtn" class="btn small">Login</button>
-            <button id="logoutBtn" class="btn small outline hidden">Logout</button>
+
+            <!-- Logged-in Professional Profile Dropdown -->
+            <div id="profileMenuWrap" class="profileMenuWrap hidden">
+                <button id="userChip" class="userChip" type="button" aria-expanded="false" title="Account Menu">
+                    <span class="avatarRing">
+                        <img id="userAvatar" class="avatar hidden" alt="User">
+                        <span id="userInitial" class="avatarFallback">U</span>
+                        <span class="onlineDot"></span>
+                    </span>
+                    <span class="chipText">
+                        <span id="userLabel">User</span>
+                        <small id="userChipRole">Account</small>
+                    </span>
+                    <span class="chipCaret">▾</span>
+                </button>
+
+                <div id="profileDropdown" class="profileDropdown hidden">
+                    <div class="ddHeader">
+                        <img id="ddAvatar" class="ddAvatar hidden" alt="User">
+                        <span id="ddInitial" class="ddFallback">U</span>
+                        <div class="ddMeta">
+                            <strong id="ddName">User</strong>
+                            <small id="ddEmail"></small>
+                            <span id="ddRole" class="roleBadge">Customer</span>
+                        </div>
+                    </div>
+                    <div class="ddDivider"></div>
+                    <button class="ddItem" type="button" data-page="profile"><span>👤</span> My Profile &amp; Photo</button>
+                    <button class="ddItem" type="button" data-page="orders"><span>📦</span> My Bookings &amp; Tracking</button>
+                    <button class="ddItem" type="button" data-page="provider"><span>🛠️</span> Partner Hub</button>
+                    <button id="ddAdminBtn" class="ddItem hidden" type="button" data-page="admin"><span>🛡️</span> Admin Dashboard</button>
+                    <div class="ddDivider"></div>
+                    <button id="ddLogoutBtn" class="ddItem danger" type="button"><span>🚪</span> Sign Out</button>
+                </div>
+            </div>
+
+            <button id="loginBtn" class="btn small">Login / Sign Up</button>
         </div>
     </header>
 
@@ -47,47 +83,60 @@
         <!-- HOME PAGE -->
         <section id="homePage" class="page">
             <div class="hero">
-                <div class="pill">🇮🇳 India's Smart 3D Local Service Network</div>
-                <h1>Har Kaam Ke Liye<br><span>KaamNear Hai!</span></h1>
-                <p>3D Live Tracking, Auto &amp; Manual Map Location, Verified Pros, Razorpay &amp; Direct UPI.</p>
+                <div class="heroInner">
+                    <div class="pill"><span class="livePulseDot"></span> India's Smart 3D Local Service Network</div>
+                    <h1>Har Kaam Ke Liye<br><span>KaamNear Hai!</span></h1>
+                    <p>Verified local professionals, 3D Live Tracking, Auto &amp; Manual Map Pin, Razorpay &amp; Direct UPI.</p>
 
-                <form id="searchForm" class="searchBox">
-                    <div class="searchInputWrap">
-                        <input id="locationSearch" type="text" placeholder="Enter city, area or 6-digit pincode">
-                        <button id="voiceSearchBtn" class="voiceBtn" type="button" title="Bolkar Search Karein">🎤</button>
+                    <form id="searchForm" class="searchBox">
+                        <div class="searchInputWrap">
+                            <span class="searchIcon">🔍</span>
+                            <input id="locationSearch" type="text" placeholder="City, area ya 6-digit pincode likhein...">
+                            <button id="voiceSearchBtn" class="voiceBtn" type="button" title="Bolkar Search Karein">🎤</button>
+                        </div>
+                        <button id="detectLocBtn" class="btn outline small locBtn" type="button" title="Auto GPS Location">📍 Auto GPS</button>
+                        <button id="homeMapPickBtn" class="btn outline small locBtn" type="button" title="Manual 3D Map Pin">🗺️ Pick Pin</button>
+
+                        <select id="categorySearch">
+                            <option value="">All Services</option>
+                            <option>Electrician</option>
+                            <option>Plumber</option>
+                            <option>AC Repair</option>
+                            <option>Mobile Repair</option>
+                            <option>Carpenter</option>
+                            <option>Painter</option>
+                            <option>Cleaning</option>
+                            <option>Appliance Repair</option>
+                            <option>Other</option>
+                        </select>
+
+                        <button class="btn searchSubmitBtn" type="submit">Search</button>
+                    </form>
+
+                    <div class="trustRow">
+                        <span>🛡️ Verified Local Pros</span>
+                        <span>🛰️ 3D Live GPS Tracking</span>
+                        <span>💳 Razorpay &amp; Direct UPI</span>
+                        <span>🔐 4-Digit Service OTP</span>
                     </div>
-                    <button id="detectLocBtn" class="btn outline small locBtn" type="button" title="Auto GPS Location">📍 Auto GPS</button>
-                    <button id="homeMapPickBtn" class="btn outline small locBtn" type="button" title="Select Location Manually on 3D Map">🗺️ Pick on Map</button>
-
-                    <select id="categorySearch">
-                        <option value="">All Services</option>
-                        <option>Electrician</option>
-                        <option>Plumber</option>
-                        <option>AC Repair</option>
-                        <option>Mobile Repair</option>
-                        <option>Carpenter</option>
-                        <option>Painter</option>
-                        <option>Cleaning</option>
-                        <option>Appliance Repair</option>
-                        <option>Other</option>
-                    </select>
-
-                    <button class="btn" type="submit">Search</button>
-                </form>
+                </div>
             </div>
 
             <div class="container">
-                <h2>Explore Services</h2>
+                <div class="sectionHead">
+                    <h2>Explore Services</h2>
+                    <p>Ek click mein apni zaroorat ka verified expert chunein.</p>
+                </div>
 
                 <div class="serviceGrid">
-                    <button class="service" data-service="Electrician">⚡<span>Electrician</span></button>
-                    <button class="service" data-service="Plumber">🔧<span>Plumber</span></button>
-                    <button class="service" data-service="AC Repair">❄️<span>AC Repair</span></button>
-                    <button class="service" data-service="Mobile Repair">📱<span>Mobile Repair</span></button>
-                    <button class="service" data-service="Carpenter">🪚<span>Carpenter</span></button>
-                    <button class="service" data-service="Painter">🎨<span>Painter</span></button>
-                    <button class="service" data-service="Cleaning">🧹<span>Cleaning</span></button>
-                    <button class="service" data-service="Appliance Repair">🛠️<span>Appliances</span></button>
+                    <button class="service" data-service="Electrician"><div class="srvIcon srvYellow">⚡</div><span>Electrician</span></button>
+                    <button class="service" data-service="Plumber"><div class="srvIcon srvBlue">🔧</div><span>Plumber</span></button>
+                    <button class="service" data-service="AC Repair"><div class="srvIcon srvCyan">❄️</div><span>AC Repair</span></button>
+                    <button class="service" data-service="Mobile Repair"><div class="srvIcon srvPurple">📱</div><span>Mobile Repair</span></button>
+                    <button class="service" data-service="Carpenter"><div class="srvIcon srvAmber">🪚</div><span>Carpenter</span></button>
+                    <button class="service" data-service="Painter"><div class="srvIcon srvPink">🎨</div><span>Painter</span></button>
+                    <button class="service" data-service="Cleaning"><div class="srvIcon srvGreen">🧹</div><span>Cleaning</span></button>
+                    <button class="service" data-service="Appliance Repair"><div class="srvIcon srvIndigo">🛠️</div><span>Appliances</span></button>
                 </div>
 
                 <div class="sectionHead flexBetween">
@@ -133,12 +182,12 @@
                     <div class="authVisual">
                         <div class="authBadge">✨ Trusted Local Network</div>
                         <h2>KaamNear mein aapka swagat hai</h2>
-                        <p>Ek hi account se 3D map par verified professionals dhundho, live track karo, apna photo profile banao aur safe online payment karo.</p>
+                        <p>Ek hi account se 3D map par verified professionals dhundho, live track karo, apna custom profile banao aur safe online payment karo.</p>
 
                         <ul class="authPerks">
                             <li><span>⚡</span> 1-Click Google Sign-In</li>
                             <li><span>🗺️</span> 3D Live Tracking &amp; Smart Map Pin</li>
-                            <li><span>👤</span> Custom Profile &amp; Photo Upload</li>
+                            <li><span>👤</span> Executive Profile &amp; Photo Upload</li>
                             <li><span>💳</span> Instant Razorpay, Direct UPI &amp; OTP</li>
                         </ul>
                     </div>
@@ -192,79 +241,167 @@
             </div>
         </section>
 
-        <!-- MY PROFILE PAGE -->
+        <!-- UNIQUE EXECUTIVE PROFILE STUDIO PAGE -->
         <section id="profilePage" class="page hidden">
-            <div class="container narrow">
-                <div class="profileHero">
-                    <div class="avatarEditor">
-                        <img id="profilePhotoPreview" class="profileBigAvatar hidden" alt="Profile Photo">
-                        <div id="profileBigInitial" class="profileBigFallback">U</div>
-                        <label for="photoInput" class="cameraBadge" title="Change Profile Photo">📷</label>
-                        <input id="photoInput" type="file" accept="image/*" class="hidden">
+            <div class="container profileContainer">
+
+                <!-- Cover Banner + Floating Identity Card -->
+                <div class="profileBannerCard">
+                    <div id="profileCoverBanner" class="profileCover cover-ocean">
+                        <div class="coverOverlay">
+                            <span class="coverTag">KaamNear Member Card</span>
+                            <div id="coverThemeSwatches" class="coverSwatches" title="Change Cover Theme">
+                                <button type="button" class="swatch s-ocean" data-cover="cover-ocean" title="Ocean Blue"></button>
+                                <button type="button" class="swatch s-violet" data-cover="cover-violet" title="Royal Violet"></button>
+                                <button type="button" class="swatch s-emerald" data-cover="cover-emerald" title="Emerald Glow"></button>
+                                <button type="button" class="swatch s-sunset" data-cover="cover-sunset" title="Sunset Gold"></button>
+                                <button type="button" class="swatch s-midnight" data-cover="cover-midnight" title="Midnight Dark"></button>
+                            </div>
+                        </div>
                     </div>
 
-                    <div class="profileMeta">
-                        <div class="profileNameRow">
-                            <h1 id="profileDisplayName">Your Profile</h1>
-                            <span id="profileRoleBadge" class="roleBadge">Customer</span>
+                    <div class="profileHeaderBody">
+                        <div class="avatarEditor">
+                            <img id="profilePhotoPreview" class="profileBigAvatar hidden" alt="Profile Photo">
+                            <div id="profileBigInitial" class="profileBigFallback">U</div>
+                            <label for="photoInput" class="cameraBadge" title="Upload New Photo">📷</label>
+                            <input id="photoInput" type="file" accept="image/*" class="hidden">
                         </div>
-                        <p id="profileEmailText" class="muted"></p>
 
-                        <div class="cardActions">
+                        <div class="profileIdentity">
+                            <div class="profileNameRow">
+                                <h1 id="profileDisplayName">Your Profile</h1>
+                                <span id="profileRoleBadge" class="roleBadge">Customer</span>
+                            </div>
+                            <p id="profileEmailText" class="muted" style="margin:2px 0 6px"></p>
+                            <p id="profileBioPreview" class="profileBioLine">Apna bio aur location add karein taaki booking super fast ho.</p>
+                            <p id="profileCityPreview" class="muted" style="margin:4px 0 0;font-size:13px"></p>
+                        </div>
+
+                        <div class="profileTopActions">
                             <label for="photoInput" class="btn small">📸 Upload Photo</label>
-                            <button id="removePhotoBtn" class="btn small outline hidden" type="button">Remove Photo</button>
-                            <button id="copyUidBtn" class="btn small outline" type="button">📋 Copy User ID</button>
+                            <button id="removePhotoBtn" class="btn small outline hidden" type="button">Remove</button>
+                            <button id="copyUidBtn" class="btn small outline" type="button">📋 Copy ID</button>
+                        </div>
+                    </div>
+
+                    <!-- Profile Completion Bar -->
+                    <div class="completionStrip">
+                        <div class="completionHead">
+                            <span>Profile Strength</span>
+                            <strong id="profileCompletionText">25%</strong>
+                        </div>
+                        <div class="completionTrack">
+                            <div id="profileCompletionFill" class="completionFill" style="width:25%"></div>
                         </div>
                     </div>
                 </div>
 
-                <div id="profileStats" class="stats profileStatsRow">
-                    <div class="stat"><strong id="statBookings">0</strong>Total Bookings</div>
-                    <div class="stat"><strong id="statPaid">0</strong>Paid Orders</div>
-                    <div class="stat"><strong id="statSaved">0</strong>Saved Partners</div>
+                <!-- Bento Stats Grid -->
+                <div class="bentoStats">
+                    <div class="bentoStat">
+                        <span class="bentoIcon">📦</span>
+                        <div>
+                            <strong id="statBookings">0</strong>
+                            <small>Total Bookings</small>
+                        </div>
+                    </div>
+                    <div class="bentoStat">
+                        <span class="bentoIcon">✅</span>
+                        <div>
+                            <strong id="statPaid">0</strong>
+                            <small>Paid Orders</small>
+                        </div>
+                    </div>
+                    <div class="bentoStat">
+                        <span class="bentoIcon">❤️</span>
+                        <div>
+                            <strong id="statSaved">0</strong>
+                            <small>Saved Pros</small>
+                        </div>
+                    </div>
+                    <div class="bentoStat">
+                        <span class="bentoIcon">💰</span>
+                        <div>
+                            <strong id="statSpent">₹0</strong>
+                            <small>Online Paid</small>
+                        </div>
+                    </div>
                 </div>
 
-                <form id="profileForm" class="formCard">
-                    <h2>Edit Profile Details</h2>
-                    <p class="muted">Yahan detail aur GPS location save karne par booking form 1-click auto-fill ho jayega.</p>
+                <!-- Two Column Profile Studio -->
+                <div class="profileStudioGrid">
 
-                    <label>Full Name</label>
-                    <input id="profName" name="name" required maxlength="80" placeholder="Apna naam">
-
-                    <div class="twoCol">
-                        <div>
-                            <label>Mobile Number</label>
-                            <input id="profPhone" name="phone" pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" placeholder="10-digit mobile">
+                    <!-- Left Column: Edit Details -->
+                    <form id="profileForm" class="card profileFormCard">
+                        <div class="cardTitleRow">
+                            <div>
+                                <h2 style="margin:0">Personal &amp; Address Details</h2>
+                                <p class="muted" style="margin:4px 0 0">Save karne par booking aur partner form 1-click auto-fill hoga.</p>
+                            </div>
                         </div>
-                        <div>
-                            <label>Pincode</label>
-                            <input id="profPincode" name="pincode" pattern="[0-9]{6}" maxlength="6" inputmode="numeric" placeholder="6-digit pincode">
+
+                        <div class="twoCol">
+                            <div>
+                                <label>Full Name</label>
+                                <input id="profName" name="name" required maxlength="80" placeholder="Apna naam">
+                            </div>
+                            <div>
+                                <label>Mobile Number</label>
+                                <input id="profPhone" name="phone" pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" placeholder="10-digit mobile">
+                            </div>
+                        </div>
+
+                        <div class="twoCol">
+                            <div>
+                                <label>City</label>
+                                <input id="profCity" name="city" maxlength="60" placeholder="Boisar / Mumbai / Pune">
+                            </div>
+                            <div>
+                                <label>Pincode</label>
+                                <input id="profPincode" name="pincode" pattern="[0-9]{6}" maxlength="6" inputmode="numeric" placeholder="6-digit pincode">
+                            </div>
+                        </div>
+
+                        <div class="labelRow">
+                            <label style="margin:0">Default Service Address</label>
+                            <button id="profilePickLocBtn" class="btn small outline" type="button">🗺️ Pick on 3D Map</button>
+                        </div>
+                        <textarea id="profAddress" name="address" rows="3" maxlength="250" placeholder="Ghar ya dukan ka poora pata"></textarea>
+                        <p id="profCoordsLabel" class="muted" style="margin:6px 0 0;font-size:13px"></p>
+
+                        <label>Short Bio (Optional)</label>
+                        <textarea id="profBio" name="bio" rows="2" maxlength="180" placeholder="Jaise: Regular customer in Boisar / Verified Electrician"></textarea>
+
+                        <button id="saveProfileBtn" class="btn full" type="submit">✨ Save Profile Changes</button>
+                    </form>
+
+                    <!-- Right Column: Quick Avatars & Account Security -->
+                    <div class="profileSideCol">
+                        <div class="card">
+                            <h3 style="margin:0 0 6px">🎨 Instant Avatar Gallery</h3>
+                            <p class="muted" style="margin:0 0 14px">Photo upload karne ke alawa 1-click avatar bhi chun sakte ho:</p>
+                            <div id="avatarPresets" class="avatarPresetGrid">
+                                <button type="button" class="presetBtn" data-avatar-emoji="👨‍💼" data-avatar-bg="#2563eb">👨‍💼</button>
+                                <button type="button" class="presetBtn" data-avatar-emoji="👩‍💼" data-avatar-bg="#7c3aed">👩‍💼</button>
+                                <button type="button" class="presetBtn" data-avatar-emoji="🧑‍🔧" data-avatar-bg="#0284c7">🧑‍🔧</button>
+                                <button type="button" class="presetBtn" data-avatar-emoji="⚡" data-avatar-bg="#d97706">⚡</button>
+                                <button type="button" class="presetBtn" data-avatar-emoji="🚀" data-avatar-bg="#16a34a">🚀</button>
+                                <button type="button" class="presetBtn" data-avatar-emoji="👑" data-avatar-bg="#db2777">👑</button>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <h3 style="margin:0 0 6px">🛡️ Account &amp; Shortcuts</h3>
+                            <p class="muted" style="margin:0 0 14px">Quick actions aur password security controls.</p>
+                            <div class="stackBtns">
+                                <button id="profileResetPwdBtn" class="btn small outline full" type="button">🔑 Reset Password via Email</button>
+                                <button class="btn small outline full" type="button" data-page="orders">🛰️ Track My Bookings</button>
+                                <button class="btn small outline full" type="button" data-page="provider">🛠️ Open Partner Hub</button>
+                            </div>
                         </div>
                     </div>
 
-                    <label>City</label>
-                    <input id="profCity" name="city" maxlength="60" placeholder="Mumbai / Boisar / Pune">
-
-                    <div class="labelRow">
-                        <label style="margin:0">Default Service Address</label>
-                        <button id="profilePickLocBtn" class="btn small outline" type="button">🗺️ Set on 3D Map</button>
-                    </div>
-                    <textarea id="profAddress" name="address" rows="3" maxlength="250" placeholder="Ghar ya dukan ka poora pata"></textarea>
-                    <p id="profCoordsLabel" class="muted"></p>
-
-                    <label>About / Bio (Optional)</label>
-                    <textarea id="profBio" name="bio" rows="2" maxlength="200" placeholder="Apne baare mein chhota intro"></textarea>
-
-                    <button id="saveProfileBtn" class="btn full" type="submit">Save Profile</button>
-                </form>
-
-                <div class="card profileQuickCard">
-                    <h3>Account &amp; Security</h3>
-                    <div class="cardActions">
-                        <button id="profileResetPwdBtn" class="btn small outline" type="button">🔑 Reset Password via Email</button>
-                        <button class="btn small outline" type="button" data-page="orders">📦 My Bookings</button>
-                        <button class="btn small outline" type="button" data-page="provider">🛠️ Partner Dashboard</button>
-                    </div>
                 </div>
             </div>
         </section>
@@ -426,7 +563,7 @@
         </div>
     </dialog>
 
-    <!-- 3D LOCATION PICKER DIALOG (AUTO GPS + MANUAL PIN + SEARCH) -->
+    <!-- 3D LOCATION PICKER DIALOG -->
     <dialog id="locationPickerDialog" class="wideDialog">
         <div class="dialogBody">
             <div class="dialogHead">
