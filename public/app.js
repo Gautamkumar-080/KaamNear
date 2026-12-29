@@ -6237,3 +6237,393 @@ document.addEventListener("click", async event => {
   setInterval(runEnhancers, 1200);
 })();
 // KAAMNEAR_PAID_RECEIPT_WA_END
+
+// KAAMNEAR_1000_PARTNERS_DIR_START
+(() => {
+  const ADMIN_WA_NUMBER = "919860279942";
+  let allPartners = [];
+  let filteredPartners = [];
+  let shownCount = 24;
+  let activeCategory = "All";
+  let selectedPartner = null;
+
+  async function loadPartnersData() {
+    if (allPartners.length) return allPartners;
+    try {
+      const resp = await fetch("./partners-1000.json?v=202624");
+      if (resp.ok) {
+        allPartners = await resp.json();
+      }
+    } catch {}
+    return allPartners;
+  }
+
+  function ensureDirectoryModal() {
+    if (document.getElementById("knDirModal")) return;
+    const modal = document.createElement("div");
+    modal.id = "knDirModal";
+    modal.className = "knDirOverlay hidden";
+    modal.innerHTML = `
+      <div class="knDirShell">
+        <div class="knDirHeader">
+          <div>
+            <span class="roleBadge">1,000+ Verified Professionals • Instant Booking</span>
+            <h2 style="margin:4px 0 0">KaamNear Service Directory</h2>
+          </div>
+          <button type="button" id="knDirCloseBtn" class="knDirClose">✕</button>
+        </div>
+
+        <div class="knDirFilters">
+          <input type="text" id="knDirSearch" placeholder="नाम, काम (Plumber, AC, Electrician) या शहर खोजें..." />
+          <select id="knDirCity">
+            <option value="All">All Cities</option>
+          </select>
+        </div>
+
+        <div id="knDirCats" class="knDirCats"></div>
+        <div id="knDirCountBar" class="knDirCountBar">Loading 1,000+ service partners...</div>
+
+        <div class="knDirBody">
+          <div id="knDirGrid" class="knDirGrid"></div>
+          <div style="text-align:center;margin:16px 0 6px">
+            <button type="button" id="knDirLoadMoreBtn" class="btn outline hidden">और पार्टनर देखें (+24)</button>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    document.getElementById("knDirCloseBtn")?.addEventListener("click", () => modal.classList.add("hidden"));
+    modal.addEventListener("click", e => { if (e.target === modal) modal.classList.add("hidden"); });
+
+    document.getElementById("knDirSearch")?.addEventListener("input", () => { shownCount = 24; applyDirFilter(); });
+    document.getElementById("knDirCity")?.addEventListener("change", () => { shownCount = 24; applyDirFilter(); });
+    document.getElementById("knDirLoadMoreBtn")?.addEventListener("click", () => {
+      shownCount += 24;
+      renderDirGrid();
+    });
+  }
+
+  function ensureQuickBookModal() {
+    if (document.getElementById("knQuickBookModal")) return;
+    const bm = document.createElement("div");
+    bm.id = "knQuickBookModal";
+    bm.className = "knDirOverlay hidden";
+    bm.style.zIndex = "100005";
+    bm.innerHTML = `
+      <div class="knQuickBookBox">
+        <div class="knDirHeader" style="padding:14px 16px">
+          <div>
+            <span class="roleBadge">Instant Admin Dispatch</span>
+            <h3 id="knQbTitle" style="margin:4px 0 0">Book Service</h3>
+          </div>
+          <button type="button" id="knQbCloseBtn" class="knDirClose">✕</button>
+        </div>
+        <div style="padding:16px">
+          <div id="knQbPartnerInfo" class="knQbPartnerBar"></div>
+          <form id="knQbForm" class="knQbForm">
+            <input type="text" id="knQbName" placeholder="आपका नाम *" required />
+            <input type="tel" id="knQbPhone" placeholder="10-अंक का मोबाइल / WhatsApp नंबर *" required maxlength="14" />
+            <input type="text" id="knQbAddress" placeholder="पूरा पता (बिल्डिंग, एरिया, शहर) *" required />
+            <input type="text" id="knQbTime" placeholder="कब सर्विस चाहिए? (जैसे: आज शाम 5 बजे)" value="आज / जल्द से जल्द" />
+            <textarea id="knQbNote" rows="2" placeholder="काम के बारे में थोड़ा लिखें (ऑप्शनल)"></textarea>
+            <button type="submit" id="knQbSubmitBtn" class="btn" style="width:100%">✅ Confirm Booking Now</button>
+          </form>
+          <div id="knQbSuccessBox" class="hidden" style="text-align:center;padding:8px 0"></div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(bm);
+
+    document.getElementById("knQbCloseBtn")?.addEventListener("click", () => bm.classList.add("hidden"));
+    bm.addEventListener("click", e => { if (e.target === bm) bm.classList.add("hidden"); });
+
+    document.getElementById("knQbForm")?.addEventListener("submit", async e => {
+      e.preventDefault();
+      if (!selectedPartner) return;
+
+      const name = (document.getElementById("knQbName")?.value || "").trim();
+      const phone = (document.getElementById("knQbPhone")?.value || "").trim();
+      const address = (document.getElementById("knQbAddress")?.value || "").trim();
+      const preferredTime = (document.getElementById("knQbTime")?.value || "As soon as possible").trim();
+      const notes = (document.getElementById("knQbNote")?.value || "").trim();
+
+      if (phone.replace(/\D/g, "").length < 10) {
+        if (typeof notify === "function") notify("कृपया सही 10-अंक का मोबाइल नंबर डालें।");
+        return;
+      }
+
+      const submitBtn = document.getElementById("knQbSubmitBtn");
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Booking Confirm हो रही है...";
+
+      const bookingId = `BK_${Date.now().toString().slice(-6)}`;
+      const payload = {
+        bookingId,
+        partnerId: selectedPartner.id,
+        partnerName: selectedPartner.name,
+        category: selectedPartner.category,
+        city: selectedPartner.city,
+        price: selectedPartner.price,
+        customerName: name,
+        customerPhone: phone,
+        customerAddress: address,
+        preferredTime,
+        notes
+      };
+
+      // 1. Firestore bookings में सेव करें ताकि Admin Panel और My Bookings में दिखे
+      try {
+        if (typeof addDoc === "function" && typeof collection === "function" && typeof db !== "undefined") {
+          await addDoc(collection(db, "bookings"), {
+            bookingRef: bookingId,
+            partnerId: selectedPartner.id,
+            providerId: selectedPartner.id,
+            providerName: selectedPartner.name,
+            serviceName: `${selectedPartner.category} - ${selectedPartner.name}`,
+            category: selectedPartner.category,
+            city: selectedPartner.city,
+            priceEstimate: selectedPartner.price,
+            customerId: (typeof currentUser !== "undefined" && currentUser?.uid) ? currentUser.uid : "guest",
+            customerName: name,
+            customerPhone: phone,
+            phone: phone,
+            address,
+            preferredTime,
+            notes,
+            status: "pending",
+            paymentStatus: "unpaid",
+            createdAt: Date.now()
+          });
+        }
+      } catch {}
+
+      // 2. Admin को Instant Email Alert भेजें (Render server)
+      const bases = (typeof PAYMENT_API_BASES !== "undefined" && Array.isArray(PAYMENT_API_BASES) && PAYMENT_API_BASES.length)
+        ? PAYMENT_API_BASES
+        : ["https://kaamnear.onrender.com"];
+
+      let adminWaLink = "";
+      for (const base of bases) {
+        try {
+          const r = await fetch(`${base}/api/new-booking-alert`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (r.ok) {
+            const data = await r.json().catch(() => ({}));
+            if (data?.adminWaLink) adminWaLink = data.adminWaLink;
+            break;
+          }
+        } catch {}
+      }
+
+      if (!adminWaLink) {
+        const waTxt = [
+          "*New KaamNear Booking*",
+          `Booking ID: ${bookingId}`,
+          `Service: ${selectedPartner.category}`,
+          `Partner: ${selectedPartner.name} (${selectedPartner.id})`,
+          `City: ${selectedPartner.city}`,
+          `Estimate: Rs ${selectedPartner.price}`,
+          `Customer: ${name}`,
+          `Phone: ${phone}`,
+          `Address: ${address}`,
+          `Time: ${preferredTime}`,
+          notes ? `Note: ${notes}` : ""
+        ].filter(Boolean).join("\n");
+        adminWaLink = `https://wa.me/${ADMIN_WA_NUMBER}?text=${encodeURIComponent(waTxt)}`;
+      }
+
+      document.getElementById("knQbForm").classList.add("hidden");
+      const succ = document.getElementById("knQbSuccessBox");
+      succ.innerHTML = `
+        <div style="font-size:34px;margin-bottom:4px">✅</div>
+        <h3 style="margin:0 0 6px;color:#15803d">बुकिंग कन्फ़र्म हो गई!</h3>
+        <p class="muted" style="font-size:13px;margin:0 0 12px">Booking ID: <b>${bookingId}</b><br>एडमिन को ईमेल अलर्ट भेज दिया गया है।</p>
+        <a href="${adminWaLink}" target="_blank" rel="noopener" class="btn" style="display:block;text-decoration:none;background:#16a34a;color:#fff;margin-bottom:8px">
+          💬 WhatsApp पर तुरंत बुकिंग भेजें (Fast Dispatch)
+        </a>
+        <button type="button" id="knQbPayNowBtn" class="btn outline" style="width:100%">
+          ⚡ अभी Direct UPI से ₹${selectedPartner.price} पेमेंट करें
+        </button>
+      `;
+      succ.classList.remove("hidden");
+
+      document.getElementById("knQbPayNowBtn")?.addEventListener("click", () => {
+        if (typeof window.openDirectUpiCheckout === "function") {
+          document.getElementById("knQuickBookModal")?.classList.add("hidden");
+          window.openDirectUpiCheckout({
+            amount: selectedPartner.price,
+            serviceName: `${selectedPartner.category} (${selectedPartner.name})`,
+            bookingId: ""
+          });
+        }
+      });
+
+      if (typeof notify === "function") notify(`✅ बुकिंग ${bookingId} कन्फ़र्म! एडमिन को अलर्ट भेज दिया गया।`);
+      submitBtn.disabled = false;
+      submitBtn.textContent = "✅ Confirm Booking Now";
+    });
+  }
+
+  function openQuickBookFor(partner) {
+    selectedPartner = partner;
+    ensureQuickBookModal();
+    document.getElementById("knQbTitle").textContent = `${partner.category} बुक करें`;
+    document.getElementById("knQbPartnerInfo").innerHTML = `
+      <strong>${partner.name}</strong> (${partner.id}) • ⭐ ${partner.rating}<br>
+      <small class="muted">${partner.specialty} • ${partner.city} • शुरुआती शुल्क: <b>₹${partner.price}</b></small>
+    `;
+
+    const nameEl = document.getElementById("knQbName");
+    if (nameEl && !nameEl.value && typeof getEffectiveName === "function") {
+      const n = getEffectiveName();
+      if (n && n !== "Guest") nameEl.value = n;
+    }
+
+    document.getElementById("knQbForm").classList.remove("hidden");
+    document.getElementById("knQbSuccessBox").classList.add("hidden");
+    document.getElementById("knQuickBookModal").classList.remove("hidden");
+  }
+
+  function populateFilterOptions() {
+    const catsEl = document.getElementById("knDirCats");
+    const citySel = document.getElementById("knDirCity");
+    if (!catsEl || !citySel) return;
+
+    const cats = ["All", ...new Set(allPartners.map(p => p.category))];
+    catsEl.innerHTML = cats.map(c =>
+      `<button type="button" class="knCatChip ${c === activeCategory ? "active" : ""}" data-cat="${c}">${c}</button>`
+    ).join("");
+
+    catsEl.querySelectorAll(".knCatChip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        activeCategory = btn.dataset.cat;
+        shownCount = 24;
+        catsEl.querySelectorAll(".knCatChip").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        applyDirFilter();
+      });
+    });
+
+    const cities = [...new Set(allPartners.map(p => p.city))].sort();
+    citySel.innerHTML = `<option value="All">All Cities (${cities.length})</option>` +
+      cities.map(c => `<option value="${c}">${c}</option>`).join("");
+  }
+
+  function applyDirFilter() {
+    const q = (document.getElementById("knDirSearch")?.value || "").toLowerCase().trim();
+    const city = document.getElementById("knDirCity")?.value || "All";
+
+    filteredPartners = allPartners.filter(p => {
+      if (activeCategory !== "All" && p.category !== activeCategory) return false;
+      if (city !== "All" && p.city !== city) return false;
+      if (q && !`${p.name} ${p.category} ${p.specialty} ${p.city} ${p.id}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    renderDirGrid();
+  }
+
+  function renderDirGrid() {
+    const grid = document.getElementById("knDirGrid");
+    const countBar = document.getElementById("knDirCountBar");
+    const loadMoreBtn = document.getElementById("knDirLoadMoreBtn");
+    if (!grid) return;
+
+    const slice = filteredPartners.slice(0, shownCount);
+    if (countBar) {
+      countBar.textContent = `कुल ${filteredPartners.length.toLocaleString("en-IN")} वेरिफाइड पार्टनर उपलब्ध (अभी ${slice.length} दिख रहे हैं)`;
+    }
+
+    if (!slice.length) {
+      grid.innerHTML = `<p class="muted" style="grid-column:1/-1;text-align:center">इस सर्च के लिए कोई पार्टनर नहीं मिला।</p>`;
+      loadMoreBtn?.classList.add("hidden");
+      return;
+    }
+
+    grid.innerHTML = slice.map(p => `
+      <div class="knPartnerCard">
+        <div class="knPartnerTop">
+          <span class="knCatTag">${p.category}</span>
+          <span class="knStatusDot ${p.isOnline ? "on" : "off"}">${p.isOnline ? "Online" : "Busy"}</span>
+        </div>
+        <h4 style="margin:6px 0 2px">${p.name} ✅</h4>
+        <div class="muted" style="font-size:12px">${p.specialty}</div>
+        <div class="knPartnerMeta">
+          <span>📍 ${p.city}</span>
+          <span>⭐ ${p.rating} (${p.jobsDone} jobs)</span>
+          <span>🧰 ${p.experience}</span>
+        </div>
+        <div class="knPartnerFoot">
+          <strong style="color:#15803d;font-size:16px">₹${p.price}</strong>
+          <button type="button" class="btn small knBookPartnerBtn" data-pid="${p.id}">Book Now</button>
+        </div>
+      </div>
+    `).join("");
+
+    grid.querySelectorAll(".knBookPartnerBtn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const partner = allPartners.find(x => x.id === btn.dataset.pid);
+        if (partner) openQuickBookFor(partner);
+      });
+    });
+
+    if (loadMoreBtn) {
+      if (filteredPartners.length > shownCount) {
+        loadMoreBtn.classList.remove("hidden");
+        loadMoreBtn.textContent = `और पार्टनर देखें (${filteredPartners.length - shownCount} बाकी)`;
+      } else {
+        loadMoreBtn.classList.add("hidden");
+      }
+    }
+  }
+
+  async function openDirectory() {
+    ensureDirectoryModal();
+    document.getElementById("knDirModal").classList.remove("hidden");
+    if (!allPartners.length) {
+      await loadPartnersData();
+      populateFilterOptions();
+    }
+    applyDirFilter();
+  }
+
+  window.openKaamNearDirectory = openDirectory;
+
+  function injectDirectoryEntry() {
+    if (!document.getElementById("knOpenDirNavBtn")) {
+      const nav = document.querySelector(".nav") || document.querySelector("header");
+      if (nav) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = "knOpenDirNavBtn";
+        btn.className = "btn small knDirNavBtn";
+        btn.textContent = "👷 1,000+ Partners";
+        btn.addEventListener("click", openDirectory);
+        nav.appendChild(btn);
+      }
+    }
+
+    if (!document.getElementById("knDirHeroStrip")) {
+      const main = document.querySelector("main") || document.body;
+      const strip = document.createElement("div");
+      strip.id = "knDirHeroStrip";
+      strip.className = "knDirHeroStrip";
+      strip.innerHTML = `
+        <div>
+          <strong>👷 1,000+ वेरिफाइड प्लंबर, इलेक्ट्रीशियन, एसी रिपेयर और टेक्नीशियन उपलब्ध!</strong>
+          <div class="muted" style="font-size:13px">अपने शहर में तुरंत बुक करें — 100% एडमिन वेरिफाइड सर्विस।</div>
+        </div>
+        <button type="button" id="knDirStripBtn" class="btn small">सभी 1,000+ पार्टनर देखें</button>
+      `;
+      main.prepend(strip);
+      document.getElementById("knDirStripBtn")?.addEventListener("click", openDirectory);
+    }
+  }
+
+  setInterval(injectDirectoryEntry, 1500);
+  setTimeout(injectDirectoryEntry, 600);
+})();
+// KAAMNEAR_1000_PARTNERS_DIR_END

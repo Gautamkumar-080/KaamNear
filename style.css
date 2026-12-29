@@ -2119,3 +2119,192 @@ html, body {
 .knProRow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(148,163,184,.25); }
 .knRefCodeBox { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 10px; background: rgba(37,99,235,.08); border: 1px dashed #2563eb; font-size: 16px; font-weight: 700; }
 /* KAAMNEAR_WALLET_PRO_ACCOUNTS_END */
+
+/* KAAMNEAR_1000_PARTNERS_DIR_START */
+.knDirNavBtn {
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+}
+.knDirHeroStrip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px auto;
+  max-width: 1120px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.10), rgba(249, 115, 22, 0.10));
+  border: 1px solid rgba(37, 99, 235, 0.25);
+}
+.knDirOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100001;
+  padding: 14px;
+}
+.knDirOverlay.hidden { display: none !important; }
+.knDirShell {
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  width: 100%;
+  max-width: 980px;
+  max-height: 92vh;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.knQuickBookBox {
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  width: 100%;
+  max-width: 440px;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.knDirHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+}
+.knDirClose {
+  background: transparent;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  cursor: pointer;
+  color: inherit;
+}
+.knDirFilters {
+  display: flex;
+  gap: 8px;
+  padding: 12px 18px 8px;
+  flex-wrap: wrap;
+}
+.knDirFilters input {
+  flex: 1;
+  min-width: 200px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+}
+.knDirFilters select {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+}
+.knDirCats {
+  display: flex;
+  gap: 6px;
+  padding: 4px 18px 8px;
+  overflow-x: auto;
+}
+.knCatChip {
+  white-space: nowrap;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.knCatChip.active {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #2563eb;
+}
+.knDirCountBar {
+  padding: 4px 18px 8px;
+  font-size: 12px;
+  opacity: 0.78;
+}
+.knDirBody {
+  padding: 8px 18px 16px;
+  overflow-y: auto;
+  flex: 1;
+}
+.knDirGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+.knPartnerCard {
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--card, #ffffff);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.knPartnerTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.knCatTag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+.knStatusDot {
+  font-size: 11px;
+  font-weight: 700;
+}
+.knStatusDot.on { color: #15803d; }
+.knStatusDot.off { color: #dc2626; }
+.knPartnerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  margin: 8px 0;
+  opacity: 0.85;
+}
+.knPartnerFoot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.28);
+}
+.knQbPartnerBar {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(37, 99, 235, 0.08);
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.knQbForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.knQbForm input, .knQbForm textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  font-size: 14px;
+  box-sizing: border-box;
+}
+/* KAAMNEAR_1000_PARTNERS_DIR_END */

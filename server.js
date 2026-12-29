@@ -597,6 +597,100 @@ app.post("/api/customer-wallet-withdraw", async (req, res) => {
 });
 // KAAMNEAR_CUSTOMER_WALLET_WITHDRAW_END
 
+// KAAMNEAR_BOOKING_ALERT_START
+app.post("/api/new-booking-alert", async (req, res) => {
+  try {
+    const {
+      bookingId = `BK_${Date.now().toString().slice(-6)}`,
+      partnerId = "",
+      partnerName = "KaamNear Partner",
+      category = "Service",
+      city = "",
+      price = 0,
+      customerName = "Customer",
+      customerPhone = "",
+      customerAddress = "",
+      preferredTime = "As soon as possible",
+      notes = ""
+    } = req.body || {};
+
+    const esc = v => String(v == null ? "" : v).replace(/[&<>"']/g, ch => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
+
+    const cleanCustPhone = String(customerPhone || "").replace(/\D/g, "").slice(-10);
+    const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+    const adminWaNumber = String(process.env.ADMIN_WHATSAPP || "919860279942").replace(/\D/g, "");
+
+    const waToCustomerMsg = [
+      `Namaste ${customerName},`,
+      `Aapki KaamNear booking (${bookingId}) confirm ho gayi hai!`,
+      `Service: ${category} (${partnerName})`,
+      `Estimate: Rs ${price}`,
+      `Hamari team jald hi aapse sampark karegi. Dhanyavaad!`
+    ].join("\n");
+
+    const waCustomerLink = cleanCustPhone.length === 10
+      ? `https://wa.me/91${cleanCustPhone}?text=${encodeURIComponent(waToCustomerMsg)}`
+      : "";
+
+    const waToAdminMsg = [
+      "*New KaamNear Booking*",
+      `Booking ID: ${bookingId}`,
+      `Service: ${category}`,
+      `Partner: ${partnerName} (${partnerId || "Direct"})`,
+      `City: ${city || "N/A"}`,
+      `Estimate: Rs ${price}`,
+      `Customer: ${customerName}`,
+      `Phone: ${cleanCustPhone || customerPhone || "N/A"}`,
+      `Address: ${customerAddress || "N/A"}`,
+      `Time: ${preferredTime}`,
+      notes ? `Note: ${notes}` : ""
+    ].filter(Boolean).join("\n");
+
+    const adminWaLink = `https://wa.me/${adminWaNumber}?text=${encodeURIComponent(waToAdminMsg)}`;
+
+    let emailSent = false;
+    if (adminEmail && typeof sendEmailViaResend === "function") {
+      const html = `
+        <div style="font-family:Arial,sans-serif;max-width:540px;margin:auto;border:1px solid #bfdbfe;border-radius:12px;padding:18px;background:#eff6ff">
+          <h2 style="margin:0 0 6px;color:#1d4ed8">New Service Booking - ${esc(category)} (Rs ${esc(price)})</h2>
+          <p style="margin:0 0 12px;font-size:13px;color:#475569">Booking ID: <b>${esc(bookingId)}</b> | Partner ID: <b>${esc(partnerId || "N/A")}</b></p>
+          <div style="background:#ffffff;padding:14px;border-radius:10px;font-size:14px;line-height:1.65">
+            <b>Partner Selected:</b> ${esc(partnerName)} (${esc(category)})<br>
+            <b>City / Area:</b> ${esc(city || "N/A")}<br>
+            <b>Starting Estimate:</b> <strong style="color:#15803d">Rs ${esc(price)}</strong><br>
+            <hr style="border:none;border-top:1px solid #e2e8f0;margin:8px 0" />
+            <b>Customer Name:</b> ${esc(customerName)}<br>
+            <b>Customer Phone:</b> <b>${esc(cleanCustPhone || customerPhone || "N/A")}</b><br>
+            <b>Address:</b> ${esc(customerAddress || "N/A")}<br>
+            <b>Preferred Time:</b> ${esc(preferredTime)}<br>
+            ${notes ? `<b>Notes:</b> ${esc(notes)}<br>` : ""}
+          </div>
+          <div style="margin-top:14px;text-align:center">
+            ${cleanCustPhone.length === 10 ? `<a href="tel:+91${cleanCustPhone}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:9px 15px;border-radius:8px;font-weight:bold;margin:4px">Call Customer</a>` : ""}
+            ${waCustomerLink ? `<a href="${waCustomerLink}" style="display:inline-block;background:#16a34a;color:#fff;text-decoration:none;padding:9px 15px;border-radius:8px;font-weight:bold;margin:4px">WhatsApp Customer (Confirm)</a>` : ""}
+          </div>
+        </div>
+      `;
+
+      const mailRes = await sendEmailViaResend({
+        to: adminEmail,
+        subject: `New Booking: ${category} (${city || "Local"}) - ${customerName} (${bookingId})`,
+        html,
+        text: waToAdminMsg
+      }).catch(() => null);
+      emailSent = Boolean(mailRes && mailRes.sent);
+    }
+
+    return res.json({ ok: true, bookingId, emailSent, adminWaLink, waCustomerLink });
+  } catch (err) {
+    console.error("New booking alert error:", err);
+    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+  }
+});
+// KAAMNEAR_BOOKING_ALERT_END
+
 // Serve frontend from public/
 const publicDir = path.join(__dirname, "public");
 app.use(express.static(publicDir));
