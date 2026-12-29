@@ -2086,3 +2086,36 @@ html, body {
   border: 1px solid rgba(148, 163, 184, 0.25);
 }
 /* KAAMNEAR_ADMIN_SUPER_PANEL_END */
+
+/* KAAMNEAR_WALLET_PRO_ACCOUNTS_START */
+.knWalletNavBtn { font-weight: 700 !important; }
+.knProOverlay {
+  position: fixed; inset: 0; background: rgba(15,23,42,.68); backdrop-filter: blur(4px);
+  display: flex; align-items: center; justify-content: center; z-index: 99998; padding: 16px;
+}
+.knProOverlay.hidden { display: none !important; }
+.knProBox {
+  background: var(--card, #fff); color: var(--text, #0f172a);
+  width: 100%; max-width: 480px; max-height: 88vh; border-radius: 16px;
+  display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,.3);
+}
+.knProHead { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid rgba(148,163,184,.25); }
+.knProClose { background: transparent; border: 1px solid rgba(148,163,184,.4); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; color: inherit; }
+.knWalletHero {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 16px 18px; background: linear-gradient(135deg, #1d4ed8, #2563eb); color: #fff;
+}
+.knDutyBtn { border: none; border-radius: 999px; padding: 6px 12px; font-weight: 700; cursor: pointer; font-size: 12px; margin-top: 4px; }
+.knDutyBtn.online { background: #dcfce7; color: #166534; }
+.knDutyBtn.offline { background: #fee2e2; color: #991b1b; }
+.knProTabs { display: flex; gap: 4px; padding: 8px 14px 0; border-bottom: 1px solid rgba(148,163,184,.25); overflow-x: auto; }
+.knProTab { background: transparent; border: none; padding: 8px 10px; font-weight: 600; font-size: 13px; cursor: pointer; color: inherit; border-bottom: 2px solid transparent; }
+.knProTab.active { color: #2563eb; border-bottom-color: #2563eb; }
+.knProBody { padding: 14px 18px; overflow-y: auto; flex: 1; }
+.knProPane { display: none; }
+.knProPane.active { display: block; }
+.knChipRow { display: flex; gap: 8px; }
+.knProList { display: flex; flex-direction: column; gap: 8px; }
+.knProRow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(148,163,184,.25); }
+.knRefCodeBox { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 10px; background: rgba(37,99,235,.08); border: 1px dashed #2563eb; font-size: 16px; font-weight: 700; }
+/* KAAMNEAR_WALLET_PRO_ACCOUNTS_END */

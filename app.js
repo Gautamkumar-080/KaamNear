@@ -5482,3 +5482,338 @@ document.addEventListener("click", async event => {
   setInterval(injectAdminNavButton, 1500);
 })();
 // KAAMNEAR_ADMIN_SUPER_PANEL_END
+
+// KAAMNEAR_WALLET_PRO_ACCOUNTS_START
+(() => {
+  const ADMIN_UPI_ID = "uttampandit9860279942-9@okaxis";
+
+  function getUid() {
+    return (typeof currentUser !== "undefined" && currentUser?.uid) ? currentUser.uid : "guest";
+  }
+
+  function getWalletKey() { return `kn_wallet_${getUid()}`; }
+  function getAddrKey() { return `kn_addresses_${getUid()}`; }
+  function getDutyKey() { return `kn_partner_duty_${getUid()}`; }
+
+  function loadWallet() {
+    try {
+      const raw = localStorage.getItem(getWalletKey());
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    const init = {
+      balance: 50, // Welcome Bonus ₹50
+      refCode: `KN${String(getUid()).slice(0, 6).toUpperCase()}`,
+      txns: [
+        { id: "WELCOME50", type: "credit", amount: 50, note: "Welcome Bonus 🎉", at: Date.now() }
+      ]
+    };
+    saveWallet(init);
+    return init;
+  }
+
+  function saveWallet(w) {
+    localStorage.setItem(getWalletKey(), JSON.stringify(w));
+    updateWalletNavBadge();
+  }
+
+  function updateWalletNavBadge() {
+    const badge = document.getElementById("knWalletNavBal");
+    if (!badge) return;
+    const w = loadWallet();
+    badge.textContent = `₹${Number(w.balance || 0).toLocaleString("en-IN")}`;
+  }
+
+  function loadAddresses() {
+    try { return JSON.parse(localStorage.getItem(getAddrKey()) || "[]"); } catch { return []; }
+  }
+
+  function saveAddresses(list) {
+    localStorage.setItem(getAddrKey(), JSON.stringify(list));
+  }
+
+  function ensureWalletModal() {
+    if (document.getElementById("knWalletModal")) return;
+    const modal = document.createElement("div");
+    modal.id = "knWalletModal";
+    modal.className = "knProOverlay hidden";
+    modal.innerHTML = `
+      <div class="knProBox">
+        <div class="knProHead">
+          <div>
+            <span class="roleBadge">KaamNear Pro Account</span>
+            <h3 style="margin:4px 0 0">💰 Wallet & Pro Controls</h3>
+          </div>
+          <button type="button" id="knWalletCloseBtn" class="knProClose">✕</button>
+        </div>
+
+        <div class="knWalletHero">
+          <div>
+            <small style="opacity:.85">Available Wallet Balance</small>
+            <div id="knWalletModalBal" style="font-size:30px;font-weight:800">₹0</div>
+          </div>
+          <div id="knDutyWrap" style="text-align:right">
+            <small style="opacity:.85;display:block">Partner Duty</small>
+            <button type="button" id="knDutyToggleBtn" class="knDutyBtn online">🟢 Online</button>
+          </div>
+        </div>
+
+        <div class="knProTabs">
+          <button type="button" class="knProTab active" data-wtab="add">➕ Add Money</button>
+          <button type="button" class="knProTab" data-wtab="passbook">📜 Passbook</button>
+          <button type="button" class="knProTab" data-wtab="address">📍 Addresses</button>
+          <button type="button" class="knProTab" data-wtab="refer">🎁 Refer & Earn</button>
+        </div>
+
+        <div class="knProBody">
+          <!-- Add Money -->
+          <div class="knProPane active" id="knWTab-add">
+            <div class="knChipRow">
+              <button type="button" class="btn small outline knAmtChip" data-amt="100">+₹100</button>
+              <button type="button" class="btn small outline knAmtChip" data-amt="200">+₹200</button>
+              <button type="button" class="btn small outline knAmtChip" data-amt="500">+₹500</button>
+            </div>
+            <input type="number" id="knAddMoneyInput" placeholder="रकम डालें (₹)" value="100" min="10" style="width:100%;margin:8px 0" />
+            <button type="button" id="knGenWalletQrBtn" class="btn" style="width:100%">⚡ Pay via Direct UPI & Add</button>
+            <div id="knWalletQrArea" class="hidden" style="margin-top:12px;text-align:center">
+              <img id="knWalletQrImg" width="180" height="180" alt="UPI QR" style="border-radius:10px;border:1px solid #e2e8f0" />
+              <div style="margin:6px 0"><a id="knWalletUpiLink" href="#" class="btn small">📲 Open UPI App</a></div>
+              <input type="text" id="knWalletUtrInput" placeholder="पेमेंट के बाद 12-अंक का UTR डालें" style="width:100%;margin:6px 0" />
+              <button type="button" id="knConfirmWalletAddBtn" class="btn" style="width:100%;background:#16a34a">✅ Confirm & Credit Wallet</button>
+            </div>
+          </div>
+
+          <!-- Passbook -->
+          <div class="knProPane" id="knWTab-passbook">
+            <div id="knPassbookList" class="knProList"></div>
+          </div>
+
+          <!-- Saved Addresses -->
+          <div class="knProPane" id="knWTab-address">
+            <div style="display:flex;gap:6px;margin-bottom:10px">
+              <input type="text" id="knAddrLabel" placeholder="Tag (Home / Office)" style="max-width:120px" />
+              <input type="text" id="knAddrText" placeholder="पूरा पता लिखें..." style="flex:1" />
+              <button type="button" id="knSaveAddrBtn" class="btn small">Save</button>
+            </div>
+            <div id="knAddrList" class="knProList"></div>
+          </div>
+
+          <!-- Refer & Earn -->
+          <div class="knProPane" id="knWTab-refer">
+            <div style="text-align:center;padding:10px">
+              <h4 style="margin:0 0 6px">दोस्त को इनवाइट करें और ₹50 पाएं! 🎁</h4>
+              <p class="muted" style="font-size:13px">अपना रेफरल कोड शेयर करें। हर नए यूज़र पर आपके वॉलेट में ₹50 जुड़ेंगे।</p>
+              <div class="knRefCodeBox">
+                <code id="knRefCodeText">KN000000</code>
+                <button type="button" id="knCopyRefBtn" class="btn small outline">Copy</button>
+              </div>
+              <a id="knWaRefBtn" target="_blank" href="#" class="btn" style="width:100%;background:#16a34a;margin-top:10px;display:block;text-decoration:none">💬 Share on WhatsApp</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    document.getElementById("knWalletCloseBtn")?.addEventListener("click", () => modal.classList.add("hidden"));
+    modal.addEventListener("click", e => { if (e.target === modal) modal.classList.add("hidden"); });
+
+    modal.querySelectorAll(".knProTab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        modal.querySelectorAll(".knProTab").forEach(b => b.classList.remove("active"));
+        modal.querySelectorAll(".knProPane").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`knWTab-${btn.dataset.wtab}`)?.classList.add("active");
+      });
+    });
+
+    modal.querySelectorAll(".knAmtChip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        document.getElementById("knAddMoneyInput").value = chip.dataset.amt;
+      });
+    });
+
+    document.getElementById("knDutyToggleBtn")?.addEventListener("click", async () => {
+      const curr = localStorage.getItem(getDutyKey()) !== "offline";
+      const next = curr ? "offline" : "online";
+      localStorage.setItem(getDutyKey(), next);
+      renderDutyBtn();
+      if (typeof currentUser !== "undefined" && currentUser?.uid && typeof updateDoc === "function" && typeof doc === "function") {
+        await updateDoc(doc(db, "providers", currentUser.uid), { isOnline: next === "online" }).catch(() => {});
+      }
+      if (typeof notify === "function") notify(next === "online" ? "🟢 आप अब Online हैं (नई बुकिंग मिलेंगी)" : "🔴 आप अब Offline हैं");
+    });
+
+    document.getElementById("knGenWalletQrBtn")?.addEventListener("click", () => {
+      const amt = Number(document.getElementById("knAddMoneyInput")?.value || 0);
+      if (amt < 10) { if (typeof notify === "function") notify("कम से कम ₹10 डालें।"); return; }
+      const uri = `upi://pay?pa=${encodeURIComponent(ADMIN_UPI_ID)}&pn=${encodeURIComponent("KaamNear Wallet")}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent("KaamNear Wallet Topup")}`;
+      const qr = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=${encodeURIComponent(uri)}`;
+      document.getElementById("knWalletQrImg").src = qr;
+      document.getElementById("knWalletUpiLink").href = uri;
+      document.getElementById("knWalletQrArea").classList.remove("hidden");
+    });
+
+    document.getElementById("knConfirmWalletAddBtn")?.addEventListener("click", async () => {
+      const amt = Number(document.getElementById("knAddMoneyInput")?.value || 0);
+      const utr = (document.getElementById("knWalletUtrInput")?.value || "").trim();
+      if (utr.length < 6) { if (typeof notify === "function") notify("सही 12-अंक का UTR नंबर डालें।"); return; }
+
+      const w = loadWallet();
+      w.balance = Number(w.balance || 0) + amt;
+      w.txns.unshift({ id: utr, type: "credit", amount: amt, note: `Wallet Top-up (UTR: ${utr})`, at: Date.now() });
+      saveWallet(w);
+
+      if (typeof window.sendInstantPaymentAlert === "function") {
+        window.sendInstantPaymentAlert({
+          amount: amt,
+          customerName: typeof getEffectiveName === "function" ? getEffectiveName() : "Customer",
+          serviceName: "KaamNear Wallet Top-up",
+          paymentMethod: "Direct UPI Wallet",
+          paymentId: utr,
+          bookingId: "WALLET"
+        });
+      }
+
+      document.getElementById("knWalletQrArea").classList.add("hidden");
+      document.getElementById("knWalletUtrInput").value = "";
+      renderWalletModalContent();
+      if (typeof notify === "function") notify(`✅ ₹${amt} आपके KaamNear Wallet में जुड़ गए!`);
+    });
+
+    document.getElementById("knSaveAddrBtn")?.addEventListener("click", () => {
+      const label = (document.getElementById("knAddrLabel")?.value || "Home").trim();
+      const text = (document.getElementById("knAddrText")?.value || "").trim();
+      if (!text) return;
+      const list = loadAddresses();
+      list.unshift({ id: Date.now(), label, text });
+      saveAddresses(list);
+      document.getElementById("knAddrLabel").value = "";
+      document.getElementById("knAddrText").value = "";
+      renderAddresses();
+      if (typeof notify === "function") notify("📍 पता सेव हो गया!");
+    });
+
+    document.getElementById("knCopyRefBtn")?.addEventListener("click", async () => {
+      const code = document.getElementById("knRefCodeText")?.textContent || "";
+      await navigator.clipboard.writeText(code).catch(() => {});
+      if (typeof notify === "function") notify(`Referral Code कॉपी हो गया: ${code}`);
+    });
+  }
+
+  function renderDutyBtn() {
+    const btn = document.getElementById("knDutyToggleBtn");
+    if (!btn) return;
+    const isOnline = localStorage.getItem(getDutyKey()) !== "offline";
+    btn.className = `knDutyBtn ${isOnline ? "online" : "offline"}`;
+    btn.textContent = isOnline ? "🟢 Online" : "🔴 Offline";
+  }
+
+  function renderAddresses() {
+    const el = document.getElementById("knAddrList");
+    if (!el) return;
+    const list = loadAddresses();
+    if (!list.length) { el.innerHTML = `<p class="muted">अभी कोई पता सेव नहीं है।</p>`; return; }
+    el.innerHTML = list.map(a => `
+      <div class="knProRow">
+        <div><strong>${a.label}</strong><div class="muted" style="font-size:12px">${a.text}</div></div>
+        <button type="button" class="btn small outline" data-del-addr="${a.id}">Delete</button>
+      </div>
+    `).join("");
+  }
+
+  function renderWalletModalContent() {
+    const w = loadWallet();
+    document.getElementById("knWalletModalBal").textContent = `₹${Number(w.balance || 0).toLocaleString("en-IN")}`;
+    document.getElementById("knRefCodeText").textContent = w.refCode;
+    const shareMsg = `KaamNear par ghar baithe Electrician, Plumber, AC Mechanic book karein! Mera referral code ${w.refCode} use karein aur ₹50 wallet bonus payein: https://kamnear.web.app`;
+    document.getElementById("knWaRefBtn").href = `https://wa.me/?text=${encodeURIComponent(shareMsg)}`;
+
+    const listEl = document.getElementById("knPassbookList");
+    if (listEl) {
+      listEl.innerHTML = (w.txns || []).slice(0, 30).map(t => `
+        <div class="knProRow">
+          <div>
+            <strong>${t.note}</strong>
+            <div class="muted" style="font-size:11px">${new Date(t.at).toLocaleString("en-IN")}</div>
+          </div>
+          <strong style="color:${t.type === "credit" ? "#15803d" : "#dc2626"}">${t.type === "credit" ? "+" : "-"}₹${t.amount}</strong>
+        </div>
+      `).join("") || `<p class="muted">कोई ट्रांज़ैक्शन नहीं है।</p>`;
+    }
+    renderDutyBtn();
+    renderAddresses();
+  }
+
+  document.addEventListener("click", e => {
+    const delBtn = e.target.closest("[data-del-addr]");
+    if (!delBtn) return;
+    const id = Number(delBtn.dataset.delAddr);
+    saveAddresses(loadAddresses().filter(a => a.id !== id));
+    renderAddresses();
+  });
+
+  // Unpaid booking par "💳 Pay via Wallet" button inject karo
+  function injectWalletPayButtons() {
+    document.querySelectorAll(".knDirectUpiBtn").forEach(upiBtn => {
+      if (upiBtn.dataset.knWalletAttached) return;
+      upiBtn.dataset.knWalletAttached = "1";
+
+      const wBtn = document.createElement("button");
+      wBtn.type = "button";
+      wBtn.className = "btn small outline";
+      wBtn.style.marginRight = "6px";
+      wBtn.textContent = "💳 Pay via Wallet";
+      wBtn.addEventListener("click", async e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const card = upiBtn.closest(".card, .bookingCard, .jobCard, div");
+        const m = (card?.textContent || "").match(/₹\s*([0-9,]+)/);
+        const amt = m ? Number(m[1].replace(/,/g, "")) : 10;
+        const w = loadWallet();
+        if (Number(w.balance || 0) < amt) {
+          if (typeof notify === "function") notify(`वॉलेट में कम बैलेंस है (उपलब्ध: ₹${w.balance})। कृपया Add Money करें।`);
+          ensureWalletModal();
+          renderWalletModalContent();
+          document.getElementById("knWalletModal")?.classList.remove("hidden");
+          return;
+        }
+        w.balance -= amt;
+        w.txns.unshift({ id: `WP_${Date.now().toString().slice(-5)}`, type: "debit", amount: amt, note: "Booking Paid via Wallet", at: Date.now() });
+        saveWallet(w);
+
+        const nextBtn = upiBtn.nextElementSibling;
+        const bookingId = nextBtn?.dataset?.payBooking || nextBtn?.dataset?.razorpayBooking || "";
+        if (bookingId && typeof updateDoc === "function" && typeof doc === "function") {
+          await updateDoc(doc(db, "bookings", bookingId), { paymentStatus: "paid", paymentMethod: "KaamNear Wallet", paidAmount: amt, paidAt: Date.now() }).catch(() => {});
+        }
+        if (typeof notify === "function") notify(`✅ ₹${amt} KaamNear Wallet से पेमेंट सफल!`);
+        if (typeof loadMyBookings === "function") loadMyBookings();
+      });
+      upiBtn.insertAdjacentElement("beforebegin", wBtn);
+    });
+  }
+
+  function injectWalletNavBtn() {
+    if (document.getElementById("knOpenWalletBtn")) { updateWalletNavBadge(); return; }
+    const nav = document.querySelector(".nav") || document.querySelector("header");
+    if (!nav) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "knOpenWalletBtn";
+    btn.className = "btn small outline knWalletNavBtn";
+    btn.innerHTML = `💰 <span id="knWalletNavBal">₹50</span>`;
+    btn.addEventListener("click", () => {
+      ensureWalletModal();
+      renderWalletModalContent();
+      document.getElementById("knWalletModal")?.classList.remove("hidden");
+    });
+    nav.appendChild(btn);
+    updateWalletNavBadge();
+  }
+
+  const obs = new MutationObserver(() => injectWalletPayButtons());
+  obs.observe(document.body, { childList: true, subtree: true });
+  setInterval(injectWalletNavBtn, 1500);
+})();
+// KAAMNEAR_WALLET_PRO_ACCOUNTS_END
