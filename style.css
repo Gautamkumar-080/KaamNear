@@ -1836,3 +1836,12 @@ html, body {
   margin: 0;
 }
 /* KAAMNEAR_DIRECT_PAYOUT_END */
+
+/* KAAMNEAR_NAV_AND_PAYOUT_FIX_START */
+.quickAmtBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+/* KAAMNEAR_NAV_AND_PAYOUT_FIX_END */

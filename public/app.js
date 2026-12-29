@@ -4593,3 +4593,173 @@ document.addEventListener("click", async event => {
   }
 }, true);
 // KAAMNEAR_DIRECT_PAYOUT_END
+
+// KAAMNEAR_NAV_AND_PAYOUT_FIX_START
+(() => {
+  // 1. Partner Hub व सभी [data-page] बटनों का पक्का नेविगेशन
+  document.addEventListener("click", event => {
+    const pageEl = event.target.closest("[data-page]");
+    if (!pageEl) return;
+    const targetPage = pageEl.dataset.page;
+    if (!targetPage) return;
+    if (typeof showPage === "function") {
+      event.preventDefault();
+      showPage(targetPage);
+    }
+  }, true);
+
+  // 2. Quick Amount Chips (₹10, ₹50, ₹100, Max)
+  document.addEventListener("click", event => {
+    const chip = event.target.closest("[data-quick-amt]");
+    if (!chip) return;
+    const inp = document.getElementById("withdrawAmountInput");
+    if (!inp) return;
+    const maxVal = Number(inp.max || 0);
+    const val = chip.dataset.quickAmt === "max" ? maxVal : Math.min(maxVal || 999999, Number(chip.dataset.quickAmt || 0));
+    if (val > 0) inp.value = String(val);
+  });
+
+  // 3. Withdraw बटन को RazorpayX + Direct UPI App Fallback के साथ अपग्रेड करें
+  document.addEventListener("click", async event => {
+    const sendBtn = event.target.closest("#submitWithdrawBtn");
+    if (!sendBtn) return;
+
+    event.stopImmediatePropagation();
+    if (!currentUser || !partnerProfile) return;
+
+    if (typeof loadInstantPayoutHistory === "function") loadInstantPayoutHistory();
+    const { availableBalance } = typeof computeDirectAvailableBalance === "function"
+      ? computeDirectAvailableBalance()
+      : { availableBalance: Number(partnerProfile.price || 0) };
+
+    const amt = Number(document.getElementById("withdrawAmountInput")?.value || 0);
+    const mode = document.querySelector('input[name="payoutMode"]:checked')?.value || "upi";
+    const upiId = (document.getElementById("withdrawUpiInput")?.value || "").trim();
+    const accountNumber = (document.getElementById("withdrawAccInput")?.value || "").trim();
+    const ifsc = (document.getElementById("withdrawIfscInput")?.value || "").trim().toUpperCase();
+
+    if (!amt || amt <= 0) {
+      notify("कृपया सही रकम (₹) डालें।");
+      return;
+    }
+    if (availableBalance > 0 && amt > availableBalance) {
+      notify(`अधिकतम ₹${availableBalance} उपलब्ध है।`);
+      return;
+    }
+    if (mode === "upi" && (!upiId || !upiId.includes("@"))) {
+      notify("कृपया सही UPI ID डालें (जैसे: name@okaxis)।");
+      return;
+    }
+    if (mode === "bank" && (!accountNumber || !ifsc)) {
+      notify("कृपया Account Number और IFSC दोनों डालें।");
+      return;
+    }
+
+    sendBtn.disabled = true;
+    const prevText = sendBtn.textContent;
+    sendBtn.textContent = "Processing...";
+
+    try {
+      let payoutRes = null;
+      let serverConfigMissing = false;
+
+      if (typeof PAYMENT_API_BASES !== "undefined") {
+        for (const base of PAYMENT_API_BASES) {
+          try {
+            const resp = await fetch(`${base}/api/instant-payout`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                amount: amt,
+                mode,
+                upiId,
+                accountNumber,
+                ifsc,
+                beneficiaryName: partnerProfile.name || getEffectiveName()
+              })
+            });
+            const data = await resp.json();
+            if (resp.ok && data.ok) {
+              payoutRes = data;
+              break;
+            }
+            if (resp.status === 503) {
+              serverConfigMissing = true;
+            } else if (data?.error && !serverConfigMissing) {
+              throw new Error(data.error);
+            }
+          } catch (err) {
+            if (err?.message && !err.message.includes("Failed to fetch")) {
+              throw err;
+            }
+          }
+        }
+      }
+
+      // अगर RazorpayX कीज़ अभी Render पर सेट नहीं हैं और UPI चुना है, तो Direct UPI App खोलें
+      if (!payoutRes && mode === "upi" && upiId) {
+        const upiUrl = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(partnerProfile.name || "KaamNear Partner")}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent("KaamNear Payout")}`;
+        const localRef = `UPI_${Date.now().toString().slice(-8)}`;
+        if (typeof saveInstantPayoutEntry === "function") {
+          saveInstantPayoutEntry({
+            amount: amt,
+            mode: "upi",
+            destLabel: `${upiId} (UPI App)`,
+            utr: localRef,
+            payoutId: localRef,
+            status: "processed",
+            at: Date.now()
+          });
+        }
+        window.open(upiUrl, "_blank", "noopener");
+        notify(`📲 UPI App ओपन किया गया है (₹${amt} → ${upiId})। Auto-API के लिए Render में RAZORPAYX_* कीज़ जोड़ें।`);
+        if (typeof renderPartnerStatsUI === "function") renderPartnerStatsUI();
+        return;
+      }
+
+      if (!payoutRes) {
+        throw new Error("Render Environment में RAZORPAYX_KEY_ID, RAZORPAYX_KEY_SECRET और RAZORPAYX_ACCOUNT_NUMBER सेट करें।");
+      }
+
+      const destLabel = mode === "bank" ? `Bank ••${accountNumber.slice(-4)} (${ifsc})` : upiId;
+      if (typeof saveInstantPayoutEntry === "function") {
+        saveInstantPayoutEntry({
+          amount: amt,
+          mode,
+          destLabel,
+          utr: payoutRes.utr,
+          payoutId: payoutRes.payoutId,
+          status: payoutRes.status,
+          at: Date.now()
+        });
+      }
+
+      notify(`⚡ ₹${amt} ट्रांसफ़र शुरू हो गया! UTR: ${payoutRes.utr}`);
+      if (typeof renderPartnerStatsUI === "function") renderPartnerStatsUI();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      sendBtn.disabled = false;
+      sendBtn.textContent = prevText || "Send Now";
+    }
+  }, true);
+
+  // Quick amount chips inject करें जब Withdraw बॉक्स दिखे
+  const obs = new MutationObserver(() => {
+    const formRow = document.querySelector(".withdrawFormRow");
+    if (formRow && !document.getElementById("quickAmtBar")) {
+      const bar = document.createElement("div");
+      bar.id = "quickAmtBar";
+      bar.className = "quickAmtBar";
+      bar.innerHTML = `
+        <button type="button" class="qrChip" data-quick-amt="10">₹10</button>
+        <button type="button" class="qrChip" data-quick-amt="50">₹50</button>
+        <button type="button" class="qrChip" data-quick-amt="100">₹100</button>
+        <button type="button" class="qrChip" data-quick-amt="max">Max Balance</button>
+      `;
+      formRow.parentElement.insertBefore(bar, formRow);
+    }
+  });
+  obs.observe(document.body, { childList: true, subtree: true });
+})();
+// KAAMNEAR_NAV_AND_PAYOUT_FIX_END
