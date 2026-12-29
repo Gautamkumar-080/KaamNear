@@ -5135,10 +5135,7 @@ document.addEventListener("click", async event => {
 
 // KAAMNEAR_ADMIN_SUPER_PANEL_START
 (() => {
-  const ADMIN_EMAILS = [
-    "uttampandit9860279942@gmail.com",
-    "uttampandit0643@gmail.com"
-  ];
+  const ADMIN_EMAILS = ["uttampandit9860279942@gmail.com"];
 
   function isAdminUser() {
     const email = String(window.currentUser?.email || (typeof currentUser !== "undefined" ? currentUser?.email : "") || "").toLowerCase().trim();
@@ -5460,7 +5457,7 @@ document.addEventListener("click", async event => {
   });
 
   function injectAdminNavButton() {
-    if (!isAdminUser()) return;
+    if (!isAdminUser()) { document.getElementById("knOpenAdminBtn")?.remove(); document.getElementById("knAdminModal")?.classList.add("hidden"); return; }
     if (document.getElementById("knOpenAdminBtn")) return;
     const nav = document.querySelector(".nav") || document.querySelector("header");
     if (!nav) return;
@@ -6627,3 +6624,51 @@ document.addEventListener("click", async event => {
   setTimeout(injectDirectoryEntry, 600);
 })();
 // KAAMNEAR_1000_PARTNERS_DIR_END
+
+// KAAMNEAR_ADMIN_STRICT_LOCK_START
+(() => {
+  const ONLY_ADMIN_EMAIL = "uttampandit9860279942@gmail.com";
+  const ADMIN_SECRET_PIN = "9860"; // आप चाहें तो इसे अपनी पसंद के 4 अंक में बदल सकते हैं
+
+  function isOnlyAdmin() {
+    const email = String(window.currentUser?.email || (typeof currentUser !== "undefined" ? currentUser?.email : "") || "").toLowerCase().trim();
+    return email === ONLY_ADMIN_EMAIL;
+  }
+
+  function enforceAdminVisibility() {
+    if (!isOnlyAdmin()) {
+      document.getElementById("knOpenAdminBtn")?.remove();
+      document.getElementById("knAdminModal")?.classList.add("hidden");
+      sessionStorage.removeItem("kn_admin_pin_ok");
+    }
+  }
+
+  // Admin Panel बटन पर क्लिक होते ही पहले Email और Secret PIN चेक करो
+  document.addEventListener("click", event => {
+    const btn = event.target.closest("#knOpenAdminBtn");
+    if (!btn) return;
+
+    if (!isOnlyAdmin()) {
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      enforceAdminVisibility();
+      return;
+    }
+
+    if (sessionStorage.getItem("kn_admin_pin_ok") !== "1") {
+      const entered = prompt("🔐 Admin PIN डालें:");
+      if (entered !== ADMIN_SECRET_PIN) {
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        if (entered !== null && typeof notify === "function") {
+          notify("❌ गलत Admin PIN!");
+        }
+        return;
+      }
+      sessionStorage.setItem("kn_admin_pin_ok", "1");
+    }
+  }, true);
+
+  setInterval(enforceAdminVisibility, 800);
+})();
+// KAAMNEAR_ADMIN_STRICT_LOCK_END
