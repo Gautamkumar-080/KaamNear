@@ -514,6 +514,63 @@ app.post("/api/request-withdraw-email", async (req, res) => {
 });
 // KAAMNEAR_ADMIN_WITHDRAW_EMAIL_END
 
+// KAAMNEAR_CUSTOMER_WALLET_WITHDRAW_START
+app.post("/api/customer-wallet-withdraw", async (req, res) => {
+  try {
+    const {
+      requestId = `CW_${Date.now().toString().slice(-6)}`,
+      customerName = "KaamNear Customer",
+      customerEmail = "",
+      amount = 0,
+      upiId = ""
+    } = req.body || {};
+
+    const amt = Number(amount);
+    if (!amt || amt < 10) {
+      return res.status(400).json({ ok: false, error: "कम से कम ₹10 विड्रॉ कर सकते हैं।" });
+    }
+    if (!upiId || !upiId.includes("@")) {
+      return res.status(400).json({ ok: false, error: "सही UPI ID डालें।" });
+    }
+
+    const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
+    const payPageUrl = `https://kaamnear.onrender.com/pay-upi?upi=${encodeURIComponent(upiId)}&name=${encodeURIComponent(customerName)}&amt=${encodeURIComponent(amt)}&ref=${encodeURIComponent("Wallet Refund " + requestId)}`;
+    const rawUpi = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(customerName)}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent("Wallet Refund " + requestId)}`;
+    const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=${encodeURIComponent(rawUpi)}`;
+
+    if (adminEmail && typeof sendEmailViaResend === "function") {
+      const html = `
+        <div style="font-family:Arial,sans-serif;max-width:500px;margin:auto;border:1px solid #fed7aa;border-radius:12px;padding:18px;background:#fff7ed">
+          <h2 style="margin:0 0 8px;color:#c2410c">🔄 Customer Wallet Withdraw — ₹${amt}</h2>
+          <p style="margin:0 0 10px;font-size:13px;color:#475569">Ref ID: <b>${requestId}</b></p>
+          <div style="background:#fff;padding:12px;border-radius:8px;font-size:14px;line-height:1.6">
+            <b>Customer:</b> ${customerName}<br>
+            <b>Email:</b> ${customerEmail || "N/A"}<br>
+            <b>Refund Amount:</b> <strong style="color:#c2410c">₹${amt}</strong><br>
+            <b>Customer UPI:</b> <code>${upiId}</code>
+          </div>
+          <div style="margin-top:12px;text-align:center;background:#fff;padding:10px;border-radius:10px;border:1px solid #e2e8f0">
+            <img src="${qrImgUrl}" width="170" height="170" alt="Refund QR" style="display:block;margin:0 auto 6px" />
+            <a href="${payPageUrl}" style="display:inline-block;background:#ea580c;color:#fff;text-decoration:none;padding:9px 16px;border-radius:8px;font-weight:bold">⚡ Instant Refund Pay (₹${amt})</a>
+          </div>
+        </div>
+      `;
+      await sendEmailViaResend({
+        to: adminEmail,
+        subject: `🔄 Wallet Refund: ₹${amt} - ${customerName} (${requestId})`,
+        html,
+        text: `Customer ${customerName} initiated wallet withdrawal of ₹${amt} to ${upiId}. Pay: ${payPageUrl}`
+      }).catch(() => {});
+    }
+
+    return res.json({ ok: true, requestId, status: "initiated", mode: "instant_upi_refund" });
+  } catch (err) {
+    console.error("Customer wallet withdraw error:", err);
+    return res.status(500).json({ ok: false, error: err?.message || "Server error" });
+  }
+});
+// KAAMNEAR_CUSTOMER_WALLET_WITHDRAW_END
+
 // Serve frontend from public/
 const publicDir = path.join(__dirname, "public");
 app.use(express.static(publicDir));

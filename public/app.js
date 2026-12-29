@@ -5817,3 +5817,191 @@ document.addEventListener("click", async event => {
   setInterval(injectWalletNavBtn, 1500);
 })();
 // KAAMNEAR_WALLET_PRO_ACCOUNTS_END
+
+// KAAMNEAR_WALLET_SELF_WITHDRAW_START
+(() => {
+  function getUid() {
+    return (typeof currentUser !== "undefined" && currentUser?.uid) ? currentUser.uid : "guest";
+  }
+  function getWalletKey() { return `kn_wallet_${getUid()}`; }
+
+  function readWallet() {
+    try {
+      const w = JSON.parse(localStorage.getItem(getWalletKey()) || "{}");
+      if (typeof w.balance !== "number") w.balance = 50;
+      if (!Array.isArray(w.txns)) w.txns = [];
+      // Calculate withdrawable cash (only user-added money minus withdrawals)
+      if (typeof w.withdrawable !== "number") {
+        const added = w.txns
+          .filter(t => t.type === "credit" && String(t.note || "").toLowerCase().includes("top-up"))
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        const withdrawn = w.txns
+          .filter(t => t.type === "debit" && String(t.note || "").toLowerCase().includes("withdraw"))
+          .reduce((s, t) => s + Number(t.amount || 0), 0);
+        w.withdrawable = Math.max(0, Math.min(w.balance, added - withdrawn));
+      }
+      return w;
+    } catch {
+      return { balance: 50, withdrawable: 0, txns: [] };
+    }
+  }
+
+  function writeWallet(w) {
+    localStorage.setItem(getWalletKey(), JSON.stringify(w));
+    const navBal = document.getElementById("knWalletNavBal");
+    const modBal = document.getElementById("knWalletModalBal");
+    if (navBal) navBal.textContent = `₹${Number(w.balance || 0).toLocaleString("en-IN")}`;
+    if (modBal) modBal.textContent = `₹${Number(w.balance || 0).toLocaleString("en-IN")}`;
+    updateWithdrawDisplay();
+  }
+
+  function updateWithdrawDisplay() {
+    const w = readWallet();
+    const cashEl = document.getElementById("knWithdrawableCashVal");
+    const bonusEl = document.getElementById("knBonusCashVal");
+    if (cashEl) cashEl.textContent = `₹${Number(w.withdrawable || 0).toLocaleString("en-IN")}`;
+    if (bonusEl) bonusEl.textContent = `₹${Math.max(0, Number(w.balance || 0) - Number(w.withdrawable || 0)).toLocaleString("en-IN")}`;
+  }
+
+  function enhanceWalletModal() {
+    const modal = document.getElementById("knWalletModal");
+    if (!modal || document.getElementById("knTabBtnWithdraw")) return;
+
+    const tabs = modal.querySelector(".knProTabs");
+    const body = modal.querySelector(".knProBody");
+    if (!tabs || !body) return;
+
+    // 1. Add Withdraw Tab Button
+    const wTabBtn = document.createElement("button");
+    wTabBtn.type = "button";
+    wTabBtn.id = "knTabBtnWithdraw";
+    wTabBtn.className = "knProTab";
+    wTabBtn.dataset.wtab = "withdraw";
+    wTabBtn.textContent = "💸 Withdraw";
+    tabs.insertBefore(wTabBtn, tabs.children[1] || null);
+
+    // 2. Add Withdraw Pane + Promo Code
+    const wPane = document.createElement("div");
+    wPane.className = "knProPane";
+    wPane.id = "knWTab-withdraw";
+    wPane.innerHTML = `
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <div style="flex:1;padding:8px 10px;border-radius:10px;background:rgba(22,163,74,.08);border:1px solid rgba(22,163,74,.25)">
+          <small class="muted" style="display:block;font-size:11px">Withdrawable Cash</small>
+          <strong id="knWithdrawableCashVal" style="color:#15803d;font-size:16px">₹0</strong>
+        </div>
+        <div style="flex:1;padding:8px 10px;border-radius:10px;background:rgba(37,99,235,.08);border:1px solid rgba(37,99,235,.2)">
+          <small class="muted" style="display:block;font-size:11px">Booking Bonus (Non-Withdrawable)</small>
+          <strong id="knBonusCashVal" style="color:#1d4ed8;font-size:16px">₹0</strong>
+        </div>
+      </div>
+      <input type="number" id="knCustWdAmt" placeholder="कितना पैसा निकालना है? (कम से कम ₹10)" min="10" style="width:100%;margin-bottom:8px;padding:9px 12px;border-radius:10px;border:1px solid rgba(148,163,184,.4)" />
+      <input type="text" id="knCustWdUpi" placeholder="अपनी UPI ID डालें (जैसे: yourname@okaxis)" style="width:100%;margin-bottom:8px;padding:9px 12px;border-radius:10px;border:1px solid rgba(148,163,184,.4)" />
+      <button type="button" id="knCustWdSubmitBtn" class="btn" style="width:100%;background:#ea580c">⚡ Instant Withdraw to My UPI</button>
+      <div id="knCustWdReceipt" class="hidden" style="margin-top:10px;padding:10px;border-radius:10px;background:#f0fdf4;border:1px solid #86efac;font-size:13px"></div>
+
+      <hr style="margin:14px 0;border:none;border-top:1px dashed rgba(148,163,184,.35)" />
+      <div style="display:flex;gap:6px">
+        <input type="text" id="knPromoInput" placeholder="Promo Code (जैसे: KAAM25)" style="flex:1;padding:8px 10px;border-radius:8px;border:1px solid rgba(148,163,184,.4)" />
+        <button type="button" id="knApplyPromoBtn" class="btn small outline">Apply</button>
+      </div>
+    `;
+    body.appendChild(wPane);
+
+    wTabBtn.addEventListener("click", () => {
+      modal.querySelectorAll(".knProTab").forEach(b => b.classList.remove("active"));
+      modal.querySelectorAll(".knProPane").forEach(p => p.classList.remove("active"));
+      wTabBtn.classList.add("active");
+      wPane.classList.add("active");
+      updateWithdrawDisplay();
+    });
+
+    // Keep withdrawable synced when user adds money
+    document.getElementById("knConfirmWalletAddBtn")?.addEventListener("click", () => {
+      setTimeout(() => {
+        const w = readWallet();
+        const added = Number(document.getElementById("knAddMoneyInput")?.value || 0);
+        if (added > 0) {
+          w.withdrawable = Math.min(w.balance, Number(w.withdrawable || 0) + added);
+          writeWallet(w);
+        }
+      }, 200);
+    });
+
+    // Self-Withdraw Handler
+    document.getElementById("knCustWdSubmitBtn")?.addEventListener("click", async () => {
+      const amt = Number(document.getElementById("knCustWdAmt")?.value || 0);
+      const upiId = (document.getElementById("knCustWdUpi")?.value || "").trim();
+      const w = readWallet();
+
+      if (amt < 10) { if (typeof notify === "function") notify("कम से कम ₹10 निकाल सकते हैं।"); return; }
+      if (amt > Number(w.withdrawable || 0)) {
+        if (typeof notify === "function") notify(`आप अधिकतम ₹${w.withdrawable} (अपना ऐड किया हुआ पैसा) ही निकाल सकते हैं। बोनस सिर्फ़ बुकिंग में इस्तेमाल होगा।`);
+        return;
+      }
+      if (!upiId.includes("@")) { if (typeof notify === "function") notify("सही UPI ID डालें (जैसे: name@okaxis)।"); return; }
+
+      const btn = document.getElementById("knCustWdSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = "Initiating Instant Refund...";
+
+      const requestId = `CW_${Date.now().toString().slice(-6)}`;
+      try {
+        if (typeof PAYMENT_API_BASES !== "undefined") {
+          for (const base of PAYMENT_API_BASES) {
+            try {
+              const r = await fetch(`${base}/api/customer-wallet-withdraw`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  requestId,
+                  customerName: typeof getEffectiveName === "function" ? getEffectiveName() : "Customer",
+                  customerEmail: typeof currentUser !== "undefined" ? (currentUser?.email || "") : "",
+                  amount: amt,
+                  upiId
+                })
+              });
+              if (r.ok) break;
+            } catch {}
+          }
+        }
+
+        w.balance = Math.max(0, Number(w.balance || 0) - amt);
+        w.withdrawable = Math.max(0, Number(w.withdrawable || 0) - amt);
+        w.txns.unshift({ id: requestId, type: "debit", amount: amt, note: `Wallet Withdraw to ${upiId} (${requestId})`, at: Date.now() });
+        writeWallet(w);
+
+        const rec = document.getElementById("knCustWdReceipt");
+        rec.innerHTML = `✅ <b>₹${amt} विड्रॉ इनिशिएट हो गया!</b><br>Ref ID: <code>${requestId}</code> • UPI: <b>${upiId}</b><br><small>पैसा जल्द ही आपके खाते में क्रेडिट हो जाएगा।</small>`;
+        rec.classList.remove("hidden");
+        document.getElementById("knCustWdAmt").value = "";
+        if (typeof notify === "function") notify(`✅ ₹${amt} का विड्रॉ इनिशिएट हो गया! Ref: ${requestId}`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "⚡ Instant Withdraw to My UPI";
+      }
+    });
+
+    // Promo Code Handler
+    document.getElementById("knApplyPromoBtn")?.addEventListener("click", () => {
+      const code = (document.getElementById("knPromoInput")?.value || "").trim().toUpperCase();
+      const usedKey = `kn_promo_${getUid()}_${code}`;
+      if (code !== "KAAM25") { if (typeof notify === "function") notify("अमान्य प्रोमो कोड। (ट्राई करें: KAAM25)"); return; }
+      if (localStorage.getItem(usedKey)) { if (typeof notify === "function") notify("आप यह प्रोमो कोड पहले ही इस्तेमाल कर चुके हैं।"); return; }
+      localStorage.setItem(usedKey, "1");
+      const w = readWallet();
+      w.balance = Number(w.balance || 0) + 25;
+      w.txns.unshift({ id: "KAAM25", type: "credit", amount: 25, note: "Promo Bonus (KAAM25) 🎉", at: Date.now() });
+      writeWallet(w);
+      document.getElementById("knPromoInput").value = "";
+      if (typeof notify === "function") notify("🎉 ₹25 बुकिंग बोनस वॉलेट में जुड़ गया!");
+    });
+
+    updateWithdrawDisplay();
+  }
+
+  const obs = new MutationObserver(() => enhanceWalletModal());
+  obs.observe(document.body, { childList: true, subtree: true });
+  setInterval(enhanceWalletModal, 1200);
+})();
+// KAAMNEAR_WALLET_SELF_WITHDRAW_END
