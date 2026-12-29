@@ -4018,50 +4018,6 @@ document.addEventListener("click", async event => {
 })();
 // KAAMNEAR_LANG_MAP_END
 
-// KAAMNEAR_SERVICE_ACCOUNTS_START
-function renderProfileServiceAccounts() {
-  const wrap = $("profileServiceAccounts");
-  if (!wrap) return;
-
-  if (!currentUser) {
-    wrap.innerHTML = "";
-    return;
-  }
-
-  if (!partnerProfile) {
-    wrap.innerHTML = `
-      <div class="card">
-        <h3 style="margin:0 0 6px">🛠️ My Service Accounts</h3>
-        <p class="muted" style="margin:0 0 12px">आपने अभी तक कोई सर्विस प्रोवाइडर अकाउंट नहीं बनाया है।</p>
-        <button class="btn small" type="button" data-page="provider">+ Create Service Account</button>
-      </div>`;
-    return;
-  }
-
-  const st = partnerProfile.status || "pending";
-  const badgeCls = st === "approved" ? "paid" : st === "rejected" ? "rejected" : st;
-  const reasonLine = partnerProfile.moderationReason
-    ? `<p class="muted" style="margin:6px 0 0;font-size:13px">कारण: ${escapeHTML(partnerProfile.moderationReason)}</p>`
-    : "";
-
-  wrap.innerHTML = `
-    <div class="card serviceAccCard">
-      <div class="cardTop">
-        <div>
-          <h3 style="margin:0">🛠️ ${escapeHTML(partnerProfile.category || "Service")} Account</h3>
-          <p class="muted" style="margin:4px 0 0">${escapeHTML(partnerProfile.name || "")} • Starting ₹${escapeHTML(partnerProfile.price || 0)}</p>
-        </div>
-        <span class="payBadge ${escapeHTML(badgeCls)}">${escapeHTML(st.toUpperCase())}</span>
-      </div>
-      <p style="margin:8px 0 4px;font-size:13.5px">📍 ${escapeHTML(partnerProfile.city || "")}${partnerProfile.pincode ? ` (${escapeHTML(partnerProfile.pincode)})` : ""} • 📞 ${escapeHTML(partnerProfile.phone || "")}</p>
-      ${partnerProfile.description ? `<p class="muted" style="margin:4px 0 0;font-size:13px">${escapeHTML(partnerProfile.description)}</p>` : ""}
-      ${reasonLine}
-      <div class="cardActions">
-        <button class="btn small" type="button" data-page="provider">Open Partner Hub</button>
-      </div>
-    </div>`;
-}
-// KAAMNEAR_SERVICE_ACCOUNTS_END
 
 // KAAMNEAR_WITHDRAW_SYSTEM_START
 let partnerWithdrawalsList = [];
@@ -4316,3 +4272,307 @@ document.addEventListener("click", async event => {
   }
 });
 // KAAMNEAR_WITHDRAW_SYSTEM_END
+
+// KAAMNEAR_UNIQUE_SERVICE_PROFILE_START
+const ALL_SERVICE_OFFERINGS = [
+  "Mobile Repair",
+  "Electrician",
+  "Plumber",
+  "AC Repair",
+  "Carpenter",
+  "Painter",
+  "Cleaning",
+  "Appliance Repair"
+];
+
+let serviceProfileTab = "customerView";
+let customizeOpen = false;
+let selectedOfferedServices = [];
+let providerReviewsList = [];
+
+function getOfferedServicesList() {
+  const savedArr = Array.isArray(partnerProfile?.offeredServices)
+    ? partnerProfile.offeredServices.filter(Boolean)
+    : [];
+  if (savedArr.length) return savedArr;
+  if (partnerProfile?.category) return [partnerProfile.category];
+  return [];
+}
+
+async function loadProviderRecentReviews() {
+  if (!currentUser || !db) return;
+  try {
+    const q = query(
+      collection(db, "bookings"),
+      where("providerId", "==", currentUser.uid),
+      limit(30)
+    );
+    const snap = await getDocs(q);
+    providerReviewsList = snap.docs
+      .map(d => ({ id: d.id, ...d.data() }))
+      .filter(j => Number(j.rating) > 0);
+  } catch {
+    providerReviewsList = [];
+  }
+}
+
+function renderCustomerPreviewCard(offerings, avgRating, ratingCount) {
+  const p = partnerProfile;
+  const isAvail = p.isAvailable !== false;
+  const tagline = p.serviceTagline || p.description || "Verified local service with transparent pricing.";
+  const price = Number(p.price || 0);
+  const ratingBadge = ratingCount > 0
+    ? `⭐ ${avgRating.toFixed(1)} (${ratingCount} ratings)`
+    : "✨ New on KaamNear";
+
+  const chipsHtml = offerings.map(srv =>
+    `<span class="srvPill">${escapeHTML(srv)}</span>`
+  ).join("");
+
+  return `
+    <div class="custPreviewBox">
+      <div class="custPreviewTop">
+        <div>
+          <span class="miniLabel">कस्टमर को ऐसा दिखेगा (Customer Live Card Preview)</span>
+          <h4 style="margin:4px 0 2px">${escapeHTML(p.name || getEffectiveName())}</h4>
+          <small class="muted">📍 ${escapeHTML(p.city || "Local Area")}${p.pincode ? ` • ${escapeHTML(p.pincode)}` : ""} • <span class="${isAvail ? "availOn" : "availOff"}">${isAvail ? "🟢 Available Now" : "🔴 Busy"}</span></small>
+        </div>
+        <span class="ratingPill">${ratingBadge}</span>
+      </div>
+      <p class="custPreviewDesc">${escapeHTML(tagline)}</p>
+      <div class="srvPillRow">${chipsHtml}</div>
+      <div class="custPreviewFooter">
+        <div>
+          <span class="muted" style="font-size:12px">Starting Charge</span>
+          <div class="price" style="font-size:20px">₹${escapeHTML(price)}</div>
+        </div>
+        <button class="btn small outline" type="button" data-page="provider">Manage Hub</button>
+      </div>
+    </div>`;
+}
+
+function renderCustomizePanel(offerings) {
+  const p = partnerProfile;
+  const activeSet = new Set(selectedOfferedServices.length ? selectedOfferedServices : offerings);
+  const allChoices = [...new Set([...ALL_SERVICE_OFFERINGS, ...offerings])];
+
+  const checkboxesHtml = allChoices.map(srv => {
+    const checked = activeSet.has(srv) ? "checked" : "";
+    return `
+      <label class="srvCheckChip ${checked ? "isChecked" : ""}">
+        <input type="checkbox" class="spSrvCheck" value="${escapeHTML(srv)}" ${checked}>
+        <span>${escapeHTML(srv)}</span>
+      </label>`;
+  }).join("");
+
+  return `
+    <div class="spCustomizeBox">
+      <h4 style="margin:0 0 6px">🎛️ Customize Your Service Profile</h4>
+      <p class="muted" style="margin:0 0 12px;font-size:13px">आप कौन-कौन सी सर्विस दे रहे हैं, आपका रेट क्या है और कस्टमर को क्या संदेश दिखेगा—सब यहाँ से बदलें।</p>
+
+      <label style="margin-top:0">Services You Provide (आप जो-जो सर्विस दे रहे हैं)</label>
+      <div class="srvCheckGrid">${checkboxesHtml}</div>
+
+      <div class="twoCol" style="margin-top:10px">
+        <div>
+          <label>Starting Charge (₹)</label>
+          <input id="spPriceInput" type="number" min="1" max="1000000" value="${escapeHTML(p.price || 199)}">
+        </div>
+        <div>
+          <label>Availability Status</label>
+          <select id="spAvailSelect">
+            <option value="true" ${p.isAvailable !== false ? "selected" : ""}>🟢 Available (Accepting Bookings)</option>
+            <option value="false" ${p.isAvailable === false ? "selected" : ""}>🔴 Busy (Pause New Bookings)</option>
+          </select>
+        </div>
+      </div>
+
+      <label>Customer Tagline / Highlights</label>
+      <input id="spTaglineInput" type="text" maxlength="140" value="${escapeHTML(p.serviceTagline || p.description || "")}" placeholder="जैसे: 30-min doorstep visit • Genuine parts • Clean work">
+
+      <div class="cardActions">
+        <button id="saveServiceProfileBtn" class="btn small" type="button">💾 Save Service Customization</button>
+        <button id="cancelCustomizeBtn" class="btn small outline" type="button">Close</button>
+      </div>
+    </div>`;
+}
+
+function renderInspirationAndRatings(avgRating, ratingCount) {
+  const reviewsHtml = providerReviewsList.length
+    ? providerReviewsList.slice(0, 4).map(r => `
+        <div class="reviewItemCard">
+          <div class="reviewHead">
+            <strong>${escapeHTML(r.customerName || "Customer")}</strong>
+            <span>${"⭐".repeat(Math.min(5, Math.max(1, Number(r.rating) || 5)))} (${escapeHTML(r.rating)}/5)</span>
+          </div>
+          <p class="muted" style="margin:4px 0 0;font-size:13px">${escapeHTML(r.service || "")} — "${escapeHTML(r.note || "Good service")}"</p>
+        </div>
+      `).join("")
+    : `<p class="muted" style="margin:8px 0 0;font-size:13px">अभी तक कोई कस्टमर रिव्यू नहीं आया है। काम पूरा होने पर कस्टमर रेटिंग यहाँ दिखेगी।</p>`;
+
+  return `
+    <div class="spSplitGrid">
+      <div class="spBoxCard">
+        <h4 style="margin:0 0 8px">💡 Service Inspiration &amp; Growth Playbook</h4>
+        <ul class="inspList">
+          <li><strong>साफ़ रेट कार्ड:</strong> Starting Charge स्पष्ट रखने से कस्टमर बिना हिचकिचाए तुरंत बुक करते हैं।</li>
+          <li><strong>तेज़ रिस्पॉन्स:</strong> नई बुकिंग आते ही 5 मिनट में Accept या Chat करने से आपकी रैंकिंग और रेटिंग बढ़ती है।</li>
+          <li><strong>OTP व साफ-सफ़ाई:</strong> काम शुरू/खत्म करते समय OTP वेरिफ़ाई करें और काम के बाद जगह साफ रखें—इससे 5-स्टार रेटिंग मिलती है।</li>
+          <li><strong>मल्टी-स्किल प्रोफाइल:</strong> एक ही कैटेगरी के साथ जुड़ी हुई सर्विसेज़ (जैसे Mobile Repair + Appliance) जोड़ने से ज़्यादा लीड्स मिलती हैं।</li>
+        </ul>
+      </div>
+
+      <div class="spBoxCard">
+        <div class="custPreviewTop">
+          <h4 style="margin:0">⭐ Ratings &amp; Customer Feedback</h4>
+          <span class="ratingPill">${ratingCount > 0 ? `${avgRating.toFixed(1)} / 5 (${ratingCount})` : "No Ratings Yet"}</span>
+        </div>
+        ${reviewsHtml}
+      </div>
+    </div>`;
+}
+
+async function renderProfileServiceAccounts() {
+  const wrap = $("profileServiceAccounts");
+  if (!wrap) return;
+
+  if (!currentUser) {
+    wrap.innerHTML = "";
+    return;
+  }
+
+  if (!partnerProfile) {
+    wrap.innerHTML = `
+      <div class="card serviceProfileShell">
+        <div class="spHeaderRow">
+          <div>
+            <span class="roleBadge">Service Profile</span>
+            <h3 style="margin:6px 0 4px">🛠️ My Service Profile</h3>
+            <p class="muted" style="margin:0">आपने अभी तक कोई सर्विस प्रोवाइडर अकाउंट नहीं बनाया है।</p>
+          </div>
+          <button class="btn small" type="button" data-page="provider">+ Create Service Account</button>
+        </div>
+      </div>`;
+    return;
+  }
+
+  await loadProviderRecentReviews();
+
+  const offerings = getOfferedServicesList();
+  if (!selectedOfferedServices.length) {
+    selectedOfferedServices = [...offerings];
+  }
+
+  const st = partnerProfile.status || "pending";
+  const badgeCls = st === "approved" ? "paid" : st === "rejected" ? "rejected" : st;
+  const avg = getAvgRating(partnerProfile);
+  const count = Number(partnerProfile.ratingCount || 0);
+
+  const tabsHtml = `
+    <div class="spTabsBar">
+      <button type="button" class="spTabBtn ${serviceProfileTab === "customerView" ? "active" : ""}" data-sp-tab="customerView">👁️ Customer View</button>
+      <button type="button" class="spTabBtn ${serviceProfileTab === "services" ? "active" : ""}" data-sp-tab="services">🧰 My Services (${offerings.length})</button>
+      <button type="button" class="spTabBtn ${serviceProfileTab === "inspiration" ? "active" : ""}" data-sp-tab="inspiration">💡 Inspiration &amp; Ratings</button>
+    </div>`;
+
+  let bodyHtml = "";
+  if (serviceProfileTab === "customerView") {
+    bodyHtml = renderCustomerPreviewCard(offerings, avg, count);
+  } else if (serviceProfileTab === "services") {
+    bodyHtml = `
+      <div class="spServicesList">
+        ${offerings.map(srv => `
+          <div class="spServiceItem">
+            <div>
+              <strong>🔧 ${escapeHTML(srv)}</strong>
+              <small class="muted"> • Starting ₹${escapeHTML(partnerProfile.price || 0)} • ${escapeHTML(partnerProfile.city || "Local")}</small>
+            </div>
+            <span class="payBadge ${badgeCls}">${escapeHTML(st.toUpperCase())}</span>
+          </div>
+        `).join("")}
+      </div>`;
+  } else {
+    bodyHtml = renderInspirationAndRatings(avg, count);
+  }
+
+  const customizeHtml = customizeOpen ? renderCustomizePanel(offerings) : "";
+
+  wrap.innerHTML = `
+    <div class="card serviceProfileShell">
+      <div class="spHeaderRow">
+        <div>
+          <span class="roleBadge">Unique Service Profile</span>
+          <h3 style="margin:6px 0 2px">🛠️ ${escapeHTML(partnerProfile.name || getEffectiveName())} — Service Profile</h3>
+          <p class="muted" style="margin:0;font-size:13px">Primary: <strong>${escapeHTML(partnerProfile.category || "Service")}</strong> • ₹${escapeHTML(partnerProfile.price || 0)} • ${count > 0 ? `⭐ ${avg.toFixed(1)} (${count})` : "⭐ New"}</p>
+        </div>
+        <div class="inlineBtns">
+          <button id="toggleCustomizeSpBtn" class="btn small" type="button">✏️ Customize</button>
+          <span class="payBadge ${badgeCls}">${escapeHTML(st.toUpperCase())}</span>
+        </div>
+      </div>
+
+      ${tabsHtml}
+      ${bodyHtml}
+      ${customizeHtml}
+    </div>`;
+}
+
+document.addEventListener("click", async event => {
+  const tabBtn = event.target.closest("[data-sp-tab]");
+  if (tabBtn) {
+    serviceProfileTab = tabBtn.dataset.spTab;
+    await renderProfileServiceAccounts();
+    return;
+  }
+
+  if (event.target.closest("#toggleCustomizeSpBtn")) {
+    customizeOpen = !customizeOpen;
+    selectedOfferedServices = getOfferedServicesList();
+    await renderProfileServiceAccounts();
+    return;
+  }
+
+  if (event.target.closest("#cancelCustomizeBtn")) {
+    customizeOpen = false;
+    await renderProfileServiceAccounts();
+    return;
+  }
+
+  if (event.target.closest("#saveServiceProfileBtn")) {
+    if (!currentUser || !partnerProfile) return;
+    const checkedList = [...document.querySelectorAll(".spSrvCheck:checked")].map(el => el.value);
+    const chosenServices = checkedList.length ? checkedList : [partnerProfile.category || "Other"];
+    const nextPrice = Number($("spPriceInput")?.value || partnerProfile.price || 199);
+    const nextAvail = $("spAvailSelect")?.value === "true";
+    const nextTagline = ($("spTaglineInput")?.value || "").trim();
+
+    if (!nextPrice || nextPrice <= 0) {
+      notify("कृपया सही रेट (₹) डालें।");
+      return;
+    }
+
+    const saveBtn = $("saveServiceProfileBtn");
+    saveBtn.disabled = true;
+    try {
+      const updates = {
+        offeredServices: chosenServices,
+        price: nextPrice,
+        isAvailable: nextAvail,
+        serviceTagline: nextTagline,
+        description: nextTagline || partnerProfile.description || ""
+      };
+      await updateDoc(doc(db, "providers", currentUser.uid), updates);
+      partnerProfile = { ...partnerProfile, ...updates };
+      selectedOfferedServices = [...chosenServices];
+      customizeOpen = false;
+      serviceProfileTab = "customerView";
+      notify("✅ Service Profile कस्टमाइज़ेशन सेव हो गया!");
+      await renderProfileServiceAccounts();
+    } catch (err) {
+      handleError(err);
+    } finally {
+      saveBtn.disabled = false;
+    }
+  }
+});
+// KAAMNEAR_UNIQUE_SERVICE_PROFILE_END

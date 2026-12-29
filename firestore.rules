@@ -12,20 +12,17 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true;
     }
 
-    // 1. Admin Roles
     match /admins/{uid} {
       allow read: if isSignedIn() && request.auth.uid == uid;
       allow write: if false;
     }
 
-    // 2. User Profiles (Photo, Address, GPS, Bio)
     match /users/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
       allow create, update: if isSignedIn() && request.auth.uid == uid;
       allow delete: if isAdmin();
     }
 
-    // 3. Service Providers / Partners (Admin Approve, Reject & Send Message)
     match /providers/{providerId} {
       allow get: if (isSignedIn() && (request.auth.uid == providerId || isAdmin()))
         || resource == null
@@ -54,7 +51,6 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // 4. Bookings (Status, Live GPS, In-App Chat, Payment, Rating)
     match /bookings/{bookingId} {
       allow read: if isSignedIn() && (
         resource.data.customerId == request.auth.uid
@@ -76,11 +72,14 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
     }
-  }
+
     match /withdrawals/{withdrawId} {
       allow read: if isSignedIn() && (resource.data.providerId == request.auth.uid || isAdmin());
-      allow create: if isSignedIn() && request.resource.data.providerId == request.auth.uid && request.resource.data.status == "pending";
+      allow create: if isSignedIn()
+        && request.resource.data.providerId == request.auth.uid
+        && request.resource.data.status == "pending";
       allow update: if isAdmin();
       allow delete: if isAdmin();
     }
+  }
 }

@@ -1698,3 +1698,196 @@ html, body {
   }
 }
 /* KAAMNEAR_WITHDRAW_SYSTEM_END */
+
+/* KAAMNEAR_UNIQUE_SERVICE_PROFILE_START */
+.serviceProfileShell {
+  border-top: 4px solid var(--primary);
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.03) 0%, var(--surface) 140px);
+}
+
+.spHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.spTabsBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 14px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--light);
+  border: 1px solid var(--border);
+}
+
+.spTabBtn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  transition: all 0.15s ease;
+}
+
+.spTabBtn.active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.custPreviewBox {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--light);
+  border: 1px dashed rgba(37, 99, 235, 0.45);
+}
+
+.custPreviewTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.miniLabel {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--primary);
+  background: rgba(37, 99, 235, 0.1);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.custPreviewDesc {
+  margin: 10px 0;
+  font-size: 14px;
+  color: var(--dark);
+}
+
+.srvPillRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.srvPill {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--dark);
+}
+
+.custPreviewFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.spServicesList {
+  display: grid;
+  gap: 8px;
+}
+
+.spServiceItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--light);
+  border: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.spCustomizeBox {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--light);
+  border: 1px solid var(--border);
+}
+
+.srvCheckGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.srvCheckChip {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  margin: 0 !important;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 13px !important;
+  cursor: pointer;
+}
+
+.srvCheckChip input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+
+.srvCheckChip.isChecked {
+  border-color: var(--primary);
+  background: rgba(37, 99, 235, 0.08);
+}
+
+.spSplitGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.spBoxCard {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--light);
+  border: 1px solid var(--border);
+}
+
+.inspList {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.reviewItemCard {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  margin-top: 8px;
+}
+
+.reviewHead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .spSplitGrid {
+    grid-template-columns: 1fr;
+  }
+}
+/* KAAMNEAR_UNIQUE_SERVICE_PROFILE_END */
