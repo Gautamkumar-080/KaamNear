@@ -114,9 +114,7 @@ async function sendEmailViaResend({ to, subject, html, text }) {
     })
   });
   const data = await resp.json().catch(() => ({}));
-  if (!resp.ok) {
-    return { sent: false, reason: data?.message || `Resend HTTP ${resp.status}` };
-  }
+  if (!resp.ok) { throw new Error(data?.message || `Resend HTTP ${resp.status}`); }
   return { sent: true, id: data.id };
 }
 // KAAMNEAR_RESEND_HTTPS_MAIL_END
@@ -159,7 +157,7 @@ app.post("/api/notify-admin-provider", async (req, res) => {
     pass: process.env.SMTP_PASS
   }
 });
-        await transporter.sendMail({
+        await sendEmailViaResend({
           from: `"KaamNear Alerts" <${process.env.SMTP_USER}>`,
           to: adminEmail,
           subject: `🆕 New Partner Request: ${p.name} (${p.category})`,
