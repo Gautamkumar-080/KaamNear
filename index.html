@@ -14,10 +14,10 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=202605">
+    <link rel="stylesheet" href="style.css?v=202606">
     <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
     <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-    <script type="module" src="app.js?v=202605"></script>
+    <script type="module" src="app.js?v=202606"></script>
 </head>
 
 <body>
@@ -41,6 +41,29 @@
                 <span>📍</span>
                 <span id="headerLocText">Set Location</span>
             </button>
+
+            <!-- Real-Time Notification Bell -->
+            <div id="notifWrap" class="notifWrap hidden">
+                <button id="notifBellBtn" class="iconBtn bellBtn" type="button" title="Notifications">
+                    🔔
+                    <span id="notifBadge" class="notifBadge hidden">0</span>
+                </button>
+
+                <div id="notifDropdown" class="notifDropdown hidden">
+                    <div class="notifHead">
+                        <strong>🔔 Notifications</strong>
+                        <div class="notifHeadBtns">
+                            <button id="soundToggleBtn" class="miniIconBtn" type="button" title="Toggle Alert Sound">🔊</button>
+                            <button id="enablePushBtn" class="miniTextBtn" type="button">Push ON</button>
+                            <button id="clearNotifBtn" class="miniTextBtn" type="button">Clear</button>
+                        </div>
+                    </div>
+                    <div id="notifList" class="notifList">
+                        <p class="muted" style="text-align:center;padding:18px 8px">Abhi koi naya notification nahi hai.</p>
+                    </div>
+                </div>
+            </div>
+
             <button id="themeToggle" class="iconBtn" type="button" title="Toggle Dark Mode">🌙</button>
 
             <!-- Logged-in Professional Profile Dropdown -->
@@ -90,7 +113,7 @@
                 <div class="heroInner">
                     <div class="pill"><span class="livePulseDot"></span> India's Smart 3D Local Service Network</div>
                     <h1>Har Kaam Ke Liye<br><span>KaamNear Hai!</span></h1>
-                    <p>Auto &amp; Manual 3D Location, Live GPS Tracking, In-App Chat, Verified Pros, Razorpay &amp; Direct UPI.</p>
+                    <p>Auto &amp; Manual 3D Location, Real-Time Alerts, Live Tracking, In-App Chat, Razorpay &amp; Direct UPI.</p>
 
                     <form id="searchForm" class="searchBox">
                         <div class="searchInputWrap">
@@ -117,11 +140,15 @@
                         <button class="btn searchSubmitBtn" type="submit">Search</button>
                     </form>
 
+                    <div class="promoRibbon">
+                        <span>🎟️ Offers: Use <strong>FIRST50</strong> (₹50 OFF) • <strong>KAAM10</strong> (10% OFF) • <strong>WELCOME100</strong> (₹100 OFF on ₹499+)</span>
+                    </div>
+
                     <div class="trustRow">
                         <span>🛡️ Verified Pros</span>
                         <span>🛰️ 3D Live Tracking</span>
+                        <span>🔔 Instant Alerts</span>
                         <span>💬 Live Chat</span>
-                        <span>💳 Razorpay &amp; UPI</span>
                         <span>🔐 OTP Verified</span>
                     </div>
                 </div>
@@ -180,25 +207,58 @@
             </div>
         </section>
 
-        <!-- PROFESSIONAL LOGIN / SIGNUP PAGE -->
+        <!-- NEXT-GEN LIVE ANIMATED LOGIN / SIGNUP PAGE -->
         <section id="authPage" class="page hidden">
-            <div class="authWrap">
-                <div class="authShell">
-                    <div class="authVisual">
-                        <div class="authBadge">✨ Trusted Local Network</div>
-                        <h2>KaamNear mein aapka swagat hai</h2>
-                        <p>Google se 1-click login karo—aapka profile &amp; photo auto-setup ho jayega, phir Auto GPS ya Manual 3D Pin set karke turant service book ya start karo.</p>
+            <div class="authStage">
+                <!-- Live Animated Canvas + Aurora Blobs -->
+                <canvas id="authCanvas" class="authCanvas" aria-hidden="true"></canvas>
+                <div class="authOrb orb1" aria-hidden="true"></div>
+                <div class="authOrb orb2" aria-hidden="true"></div>
+                <div class="authOrb orb3" aria-hidden="true"></div>
 
-                        <ul class="authPerks">
-                            <li><span>⚡</span> Auto Profile + Gmail Photo Sync</li>
-                            <li><span>📍</span> Exact Customer Location to Partner</li>
-                            <li><span>🛰️</span> Real-Time 3D Live Tracking &amp; Chat</li>
-                            <li><span>🔐</span> 4-Digit Service OTP &amp; Razorpay Pay</li>
-                        </ul>
+                <div class="authShell animatedEnter">
+                    <!-- Left Live Showcase Panel -->
+                    <div class="authVisual">
+                        <div class="authBadge"><span class="livePulseDot"></span> Live 3D Service Network</div>
+                        <h2>KaamNear mein aapka swagat hai</h2>
+                        <p>Google se 1-click sign in karo — aapka profile, Gmail photo, live notifications aur 3D tracking turant start ho jayega.</p>
+
+                        <!-- Floating Live Animated Preview Cards -->
+                        <div class="livePreviewStack">
+                            <div class="floatCard fc1">
+                                <div class="fcIcon">❄️</div>
+                                <div>
+                                    <strong>AC Repair Expert On The Way</strong>
+                                    <small>🟢 Live GPS • 1.2 km • Arriving in 6 min</small>
+                                </div>
+                            </div>
+                            <div class="floatCard fc2">
+                                <div class="fcIcon">🔔</div>
+                                <div>
+                                    <strong>Booking Accepted Instantly!</strong>
+                                    <small>🔐 Service OTP: 4829 • 💬 Live Chat Ready</small>
+                                </div>
+                            </div>
+                            <div class="floatCard fc3">
+                                <div class="fcIcon">💳</div>
+                                <div>
+                                    <strong>Razorpay &amp; Direct UPI Verified</strong>
+                                    <small>🎟️ Save ₹50 with FIRST50 • Instant Receipt</small>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="authMiniMetrics">
+                            <div><strong>24/7</strong><small>Live Alerts</small></div>
+                            <div><strong>3D</strong><small>GPS Track</small></div>
+                            <div><strong>100%</strong><small>OTP Safe</small></div>
+                        </div>
                     </div>
 
+                    <!-- Right Glass Form Panel -->
                     <div class="authPanel">
                         <div class="authTabs" role="tablist">
+                            <div id="tabSlider" class="tabSlider"></div>
                             <button id="tabLogin" class="authTab active" type="button">Login</button>
                             <button id="tabRegister" class="authTab" type="button">Create Account</button>
                         </div>
@@ -206,7 +266,7 @@
                         <h2 id="authTitle">Welcome Back</h2>
                         <p id="authSubtitle" class="muted">Apne account mein sign in karke aage badhein.</p>
 
-                        <button id="googleLoginBtn" class="googleBtn" type="button">
+                        <button id="googleLoginBtn" class="googleBtn shimmerBtn" type="button">
                             <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
                                 <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
                                 <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
@@ -221,14 +281,21 @@
                         <form id="authForm">
                             <div id="nameField" class="hidden">
                                 <label for="authName">Full Name</label>
-                                <input id="authName" placeholder="Apna poora naam likhein">
+                                <div class="iconInput">
+                                    <span>👤</span>
+                                    <input id="authName" placeholder="Apna poora naam likhein">
+                                </div>
                             </div>
 
                             <label for="authEmail">Email Address</label>
-                            <input id="authEmail" type="email" required placeholder="you@example.com">
+                            <div class="iconInput">
+                                <span>✉️</span>
+                                <input id="authEmail" type="email" required placeholder="you@example.com">
+                            </div>
 
                             <label for="authPassword">Password</label>
-                            <div class="pwdWrap">
+                            <div class="iconInput pwdWrap">
+                                <span>🔒</span>
                                 <input id="authPassword" type="password" minlength="6" required placeholder="Minimum 6 characters">
                                 <button id="togglePwd" class="pwdEye" type="button" title="Show/Hide Password">👁️</button>
                             </div>
@@ -237,8 +304,8 @@
                                 <button id="forgotPwdBtn" class="textBtn smallText" type="button">Forgot Password?</button>
                             </div>
 
-                            <button id="authSubmit" class="btn full" type="submit">
-                                Login
+                            <button id="authSubmit" class="btn full glowSubmit" type="submit">
+                                Login to KaamNear →
                             </button>
                         </form>
                     </div>
@@ -246,11 +313,10 @@
             </div>
         </section>
 
-        <!-- UNIQUE EXECUTIVE PROFILE STUDIO PAGE -->
+        <!-- EXECUTIVE PROFILE STUDIO PAGE -->
         <section id="profilePage" class="page hidden">
             <div class="container profileContainer">
 
-                <!-- Cover Banner + Floating Identity Card -->
                 <div class="profileBannerCard">
                     <div id="profileCoverBanner" class="profileCover cover-ocean">
                         <div class="coverOverlay">
@@ -291,7 +357,6 @@
                         </div>
                     </div>
 
-                    <!-- Profile Completion Bar -->
                     <div class="completionStrip">
                         <div class="completionHead">
                             <span>Profile Strength</span>
@@ -303,42 +368,26 @@
                     </div>
                 </div>
 
-                <!-- Bento Stats Grid -->
                 <div class="bentoStats">
                     <div class="bentoStat">
                         <span class="bentoIcon">📦</span>
-                        <div>
-                            <strong id="statBookings">0</strong>
-                            <small>Total Bookings</small>
-                        </div>
+                        <div><strong id="statBookings">0</strong><small>Total Bookings</small></div>
                     </div>
                     <div class="bentoStat">
                         <span class="bentoIcon">✅</span>
-                        <div>
-                            <strong id="statPaid">0</strong>
-                            <small>Paid Orders</small>
-                        </div>
+                        <div><strong id="statPaid">0</strong><small>Paid Orders</small></div>
                     </div>
                     <div class="bentoStat">
                         <span class="bentoIcon">❤️</span>
-                        <div>
-                            <strong id="statSaved">0</strong>
-                            <small>Saved Pros</small>
-                        </div>
+                        <div><strong id="statSaved">0</strong><small>Saved Pros</small></div>
                     </div>
                     <div class="bentoStat">
                         <span class="bentoIcon">💰</span>
-                        <div>
-                            <strong id="statSpent">₹0</strong>
-                            <small>Online Paid</small>
-                        </div>
+                        <div><strong id="statSpent">₹0</strong><small>Online Paid</small></div>
                     </div>
                 </div>
 
-                <!-- Two Column Profile Studio -->
                 <div class="profileStudioGrid">
-
-                    <!-- Left Column: Edit Details -->
                     <form id="profileForm" class="card profileFormCard">
                         <div class="cardTitleRow">
                             <div>
@@ -385,7 +434,6 @@
                         <button id="saveProfileBtn" class="btn full" type="submit">✨ Save Profile Changes</button>
                     </form>
 
-                    <!-- Right Column: Quick Avatars & Account Security -->
                     <div class="profileSideCol">
                         <div class="card">
                             <h3 style="margin:0 0 6px">🎨 Instant Avatar Gallery</h3>
@@ -410,7 +458,6 @@
                             </div>
                         </div>
                     </div>
-
                 </div>
             </div>
         </section>
@@ -421,12 +468,33 @@
                 <div class="sectionHead flexBetween" style="margin-top:0">
                     <div>
                         <h1 style="margin:0">KaamNear Partner Hub</h1>
-                        <p class="muted" style="margin:4px 0 0">Customer ka exact location, 3D route navigation, live GPS sharing aur OTP verification.</p>
+                        <p class="muted" style="margin:4px 0 0">Live booking alerts, exact customer destination, earnings analytics &amp; OTP verify.</p>
                     </div>
                     <button id="partnerAvailToggle" class="btn small outline hidden" type="button">🟢 Available</button>
                 </div>
 
                 <div id="providerStatus" class="notice"></div>
+
+                <!-- Partner Earnings & Performance Dashboard -->
+                <div id="partnerStatsRow" class="bentoStats hidden">
+                    <div class="bentoStat">
+                        <span class="bentoIcon">💸</span>
+                        <div><strong id="pStatEarnings">₹0</strong><small>Total Earnings</small></div>
+                    </div>
+                    <div class="bentoStat">
+                        <span class="bentoIcon">✅</span>
+                        <div><strong id="pStatCompleted">0</strong><small>Completed Jobs</small></div>
+                    </div>
+                    <div class="bentoStat">
+                        <span class="bentoIcon">🔔</span>
+                        <div><strong id="pStatActive">0</strong><small>Active Requests</small></div>
+                    </div>
+                    <div class="bentoStat">
+                        <span class="bentoIcon">⭐</span>
+                        <div><strong id="pStatRating">New</strong><small>Avg Rating</small></div>
+                    </div>
+                </div>
+
                 <div id="liveShareBanner" class="liveBanner hidden">
                     <span>📡 Live GPS ON — Customer aapko 3D Map par live track kar raha hai!</span>
                     <button id="stopAllTrackingBtn" class="btn small outline" type="button">Stop Sharing</button>
@@ -498,7 +566,7 @@
 
                 <div class="sectionHead">
                     <h2>Live Customer Job Requests</h2>
-                    <p>Har job ke saath customer ka exact GPS location aur route dikhega (auto-updates live).</p>
+                    <p>Har job ke saath customer ka exact GPS location, time slot aur 3D route dikhega.</p>
                 </div>
                 <div id="providerJobs" class="cards"></div>
             </div>
@@ -508,7 +576,7 @@
         <section id="ordersPage" class="page hidden">
             <div class="container">
                 <h1>My Bookings</h1>
-                <p>Real-time status, 3D live tracking, in-app chat, 4-digit OTP, online payment &amp; receipts.</p>
+                <p>Real-time alerts, 3D live tracking, in-app chat, 4-digit OTP, online payment &amp; receipts.</p>
                 <div id="myBookings" class="cards"></div>
             </div>
         </section>
@@ -578,7 +646,7 @@
         </div>
     </dialog>
 
-    <!-- BOOKING POPUP -->
+    <!-- BOOKING POPUP WITH TIME SLOTS & PROMO COUPONS -->
     <dialog id="bookingDialog">
         <div class="dialogBody">
             <h2>Book Your Service</h2>
@@ -586,11 +654,16 @@
             <p id="bookingAmount" class="price"></p>
 
             <form id="bookingForm">
-                <label>Your Name</label>
-                <input name="customerName" required>
-
-                <label>Mobile Number</label>
-                <input name="phone" pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" required>
+                <div class="twoCol">
+                    <div>
+                        <label>Your Name</label>
+                        <input name="customerName" required>
+                    </div>
+                    <div>
+                        <label>Mobile Number</label>
+                        <input name="phone" pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" required>
+                    </div>
+                </div>
 
                 <div class="labelRow">
                     <label style="margin:0">Exact Service Location (Partner ko yahi bheja jayega)</label>
@@ -604,13 +677,40 @@
                 <input id="bookingLng" name="customerLng" type="hidden">
 
                 <label>Full Service Address</label>
-                <textarea name="address" rows="3" required></textarea>
+                <textarea name="address" rows="2" required></textarea>
 
-                <label>Preferred Date</label>
-                <input id="bookingDate" name="date" type="date" required>
+                <div class="twoCol">
+                    <div>
+                        <label>Preferred Date</label>
+                        <input id="bookingDate" name="date" type="date" required>
+                    </div>
+                    <div>
+                        <label>Time Slot</label>
+                        <select id="bookingSlot" name="timeSlot" required>
+                            <option value="Urgent (Within 45 min)">⚡ Urgent (Within 45 min)</option>
+                            <option value="Morning (9 AM - 12 PM)">🌅 Morning (9 AM - 12 PM)</option>
+                            <option value="Afternoon (12 PM - 4 PM)">☀️ Afternoon (12 PM - 4 PM)</option>
+                            <option value="Evening (4 PM - 8 PM)">🌆 Evening (4 PM - 8 PM)</option>
+                        </select>
+                    </div>
+                </div>
 
                 <label>Problem Description</label>
-                <textarea name="note" rows="3" required placeholder="Jaise: Split AC cooling nahi kar raha hai"></textarea>
+                <textarea name="note" rows="2" required placeholder="Jaise: Split AC cooling nahi kar raha hai"></textarea>
+
+                <!-- Promo / Coupon Box -->
+                <label>Have a Promo Code? (Try: FIRST50 / KAAM10)</label>
+                <div class="couponRow">
+                    <input id="couponInput" type="text" placeholder="Enter coupon code" style="text-transform:uppercase">
+                    <button id="applyCouponBtn" class="btn small outline" type="button">Apply</button>
+                </div>
+                <small id="couponFeedback" class="muted"></small>
+
+                <div class="billSummary">
+                    <div><span>Service Charge</span><strong id="billSubtotal">₹0</strong></div>
+                    <div id="billDiscountRow" class="hidden" style="color:#16a34a"><span>Promo Discount</span><strong id="billDiscount">-₹0</strong></div>
+                    <div class="billTotal"><span>Total Payable</span><strong id="billFinal">₹0</strong></div>
+                </div>
 
                 <label>Payment Option</label>
                 <select name="paymentMode" required>
@@ -657,7 +757,7 @@
         </div>
     </dialog>
 
-    <!-- 3D LIVE TRACKING DIALOG -->
+    <!-- 3D LIVE TRACKING DIALOG WITH SAFETY SHIELD -->
     <dialog id="liveTrackDialog" class="wideDialog">
         <div class="dialogBody">
             <div class="dialogHead">
@@ -693,13 +793,15 @@
                 <button id="trackTiltBtn" class="btn small outline" type="button">🏙️ Toggle 3D/2D</button>
                 <button id="trackFollowBtn" class="btn small outline" type="button">🎯 Auto-Follow: ON</button>
                 <button id="trackDemoMoveBtn" class="btn small outline" type="button">🛵 Demo Live Move</button>
-                <a id="trackGmapsLink" class="btn small outline linkBtn" target="_blank" rel="noopener" href="#">🧭 Google Maps Turn-by-Turn</a>
+                <a id="trackGmapsLink" class="btn small outline linkBtn" target="_blank" rel="noopener" href="#">🧭 Google Maps</a>
                 <a id="trackCallLink" class="btn small whatsappBtn linkBtn" href="#">📞 Call</a>
+                <button id="trackShareFamilyBtn" class="btn small outline" type="button">🛡️ Share w/ Family</button>
+                <a id="trackSosBtn" class="btn small sosBtn linkBtn" href="tel:112">🆘 SOS 112</a>
             </div>
         </div>
     </dialog>
 
-    <!-- IN-APP REAL-TIME BOOKING CHAT DIALOG -->
+    <!-- IN-APP REAL-TIME BOOKING CHAT DIALOG WITH QUICK REPLIES -->
     <dialog id="chatDialog">
         <div class="dialogBody">
             <div class="dialogHead">
@@ -712,8 +814,15 @@
 
             <div id="chatMessages" class="chatMessages"></div>
 
+            <div id="chatQuickReplies" class="quickReplyBar">
+                <button type="button" class="qrChip">5 min mein pahunch raha hoon</button>
+                <button type="button" class="qrChip">Location par aa gaya hoon</button>
+                <button type="button" class="qrChip">Please call kijiye</button>
+                <button type="button" class="qrChip">Gate khol dijiye</button>
+            </div>
+
             <form id="chatForm" class="chatInputRow">
-                <input id="chatInput" type="text" required maxlength="300" placeholder="Message likhein... (jaise: 5 min mein pahunch raha hoon)">
+                <input id="chatInput" type="text" required maxlength="300" placeholder="Message likhein...">
                 <button class="btn small" type="submit">Send</button>
             </form>
         </div>
@@ -732,7 +841,7 @@
 
     <footer>
         <h3>KaamNear</h3>
-        <p>Connecting India with local service professionals — powered by 3D Live Tracking.</p>
+        <p>Connecting India with local service professionals — powered by 3D Live Tracking &amp; Real-Time Alerts.</p>
         <small>© 2026 KaamNear. All rights reserved.</small>
     </footer>
 

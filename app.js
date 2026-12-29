@@ -82,11 +82,26 @@ let userCoords = null;
 let onboardTempLoc = null;
 let onboardingShownThisSession = false;
 
-// Live Firestore Listeners
+// Coupon State
+let appliedCoupon = null;
+
+// Live Background Listeners & Notification State
 let myBookingsUnsub = null;
 let providerJobsUnsub = null;
 let chatUnsub = null;
 let activeChatBookingId = null;
+let customerBookingsList = [];
+let partnerJobsList = [];
+let prevCustStateMap = {};
+let prevPartnerStateMap = {};
+let custFirstSnap = true;
+let partnerFirstSnap = true;
+
+let notifItems = [];
+let soundEnabled = localStorage.getItem("kaamnear_sound") !== "off";
+
+// Auth Particle Animation
+let authAnimId = null;
 
 // Map instances & live tracking state
 let homeMap = null;
@@ -148,6 +163,10 @@ function generateOtp() {
 
 function getProfileCacheKey(uid) {
   return `kaamnear_profile_${uid}`;
+}
+
+function getNotifCacheKey(uid) {
+  return `kaamnear_notifs_${uid}`;
 }
 
 function readLocalProfile(uid) {
@@ -269,6 +288,245 @@ function checkFirebase() {
   return true;
 }
 
+// ==================================
+// 2. REAL-TIME NOTIFICATION ENGINE (SOUND + PUSH + BELL)
+// ==================================
+
+function playChimeSound() {
+  if (!soundEnabled) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const notes = [880, 1174.66];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.16, ctx.currentTime + i * 0.12 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.12 + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.12);
+      osc.stop(ctx.currentTime + i * 0.12 + 0.3);
+    });
+  } catch {}
+}
+
+function sendBrowserPush(title, body) {
+  try {
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification(title, {
+        body,
+        badge: "",
+        tag: `kaamnear-${Date.now()}`
+      });
+    }
+  } catch {}
+}
+
+function loadSavedNotifs(uid) {
+  try {
+    notifItems = JSON.parse(localStorage.getItem(getNotifCacheKey(uid)) || "[]");
+  } catch {
+    notifItems = [];
+  }
+  renderNotifications();
+}
+
+function saveNotifs() {
+  if (!currentUser) return;
+  try {
+    localStorage.setItem(
+      getNotifCacheKey(currentUser.uid),
+      JSON.stringify(notifItems.slice(0, 30))
+    );
+  } catch {}
+}
+
+function pushAppNotification({ title, body, targetPage = "orders", bookingId = "", playSound = true }) {
+  const item = {
+    id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    title,
+    body,
+    targetPage,
+    bookingId,
+    read: false,
+    time: Date.now()
+  };
+
+  notifItems.unshift(item);
+  notifItems = notifItems.slice(0, 30);
+  saveNotifs();
+  renderNotifications();
+
+  notify(`${title} — ${body}`);
+  if (playSound) playChimeSound();
+  sendBrowserPush(title, body);
+
+  // Bell shake animation
+  const bell = $("notifBellBtn");
+  if (bell) {
+    bell.classList.remove("bellRing");
+    void bell.offsetWidth;
+    bell.classList.add("bellRing");
+  }
+}
+
+function renderNotifications() {
+  const unread = notifItems.filter(n => !n.read).length;
+  const badge = $("notifBadge");
+  if (badge) {
+    badge.textContent = unread > 9 ? "9+" : String(unread);
+    badge.classList.toggle("hidden", unread === 0);
+  }
+
+  if ($("soundToggleBtn")) {
+    $("soundToggleBtn").textContent = soundEnabled ? "🔊" : "🔇";
+  }
+
+  const listEl = $("notifList");
+  if (!listEl) return;
+
+  if (!notifItems.length) {
+    listEl.innerHTML = `<p class="muted" style="text-align:center;padding:18px 8px">Abhi koi naya notification nahi hai.</p>`;
+    return;
+  }
+
+  listEl.innerHTML = notifItems.map(n => {
+    const t = new Date(n.time).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+    return `
+      <button class="notifItem ${n.read ? "" : "unread"}" type="button" data-notif-open="${escapeHTML(n.id)}">
+        <div class="notifTitleRow">
+          <strong>${escapeHTML(n.title)}</strong>
+          <small>${t}</small>
+        </div>
+        <p>${escapeHTML(n.body)}</p>
+      </button>`;
+  }).join("");
+}
+
+$("notifBellBtn")?.addEventListener("click", event => {
+  event.stopPropagation();
+  closeProfileDropdown();
+  const dd = $("notifDropdown");
+  const opening = dd.classList.contains("hidden");
+  dd.classList.toggle("hidden", !opening);
+  if (opening) {
+    notifItems.forEach(n => { n.read = true; });
+    saveNotifs();
+    renderNotifications();
+  }
+});
+
+$("soundToggleBtn")?.addEventListener("click", () => {
+  soundEnabled = !soundEnabled;
+  localStorage.setItem("kaamnear_sound", soundEnabled ? "on" : "off");
+  renderNotifications();
+  if (soundEnabled) playChimeSound();
+  notify(soundEnabled ? "Notification sound ON 🔊" : "Notification sound Muted 🔇");
+});
+
+$("enablePushBtn")?.addEventListener("click", async () => {
+  if (!("Notification" in window)) {
+    notify("Is browser mein Push Notifications supported nahi hain.");
+    return;
+  }
+  const perm = await Notification.requestPermission();
+  if (perm === "granted") {
+    notify("Browser Push Notifications ON ho gayi! 🔔");
+    sendBrowserPush("KaamNear Alerts Active!", "Booking aur Live Tracking ke alerts ab turant milenge.");
+  } else {
+    notify("Browser settings se notification permission Allow karein.");
+  }
+});
+
+$("clearNotifBtn")?.addEventListener("click", () => {
+  notifItems = [];
+  saveNotifs();
+  renderNotifications();
+});
+
+document.addEventListener("click", event => {
+  if (!event.target.closest("#notifWrap")) {
+    $("notifDropdown")?.classList.add("hidden");
+  }
+  if (!event.target.closest("#profileMenuWrap")) {
+    closeProfileDropdown();
+  }
+});
+
+// ==================================
+// 3. LIVE ANIMATED LOGIN CANVAS
+// ==================================
+
+function startAuthCanvasAnimation() {
+  const canvas = $("authCanvas");
+  if (!canvas || authAnimId) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const resize = () => {
+    canvas.width = canvas.offsetWidth || window.innerWidth;
+    canvas.height = canvas.offsetHeight || window.innerHeight;
+  };
+  resize();
+
+  const count = Math.min(46, Math.max(20, Math.floor(canvas.width / 28)));
+  const particles = Array.from({ length: count }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    vx: (Math.random() - 0.5) * 0.7,
+    vy: (Math.random() - 0.5) * 0.7,
+    r: Math.random() * 2.2 + 1.2
+  }));
+
+  const loop = () => {
+    if ($("authPage")?.classList.contains("hidden")) {
+      authAnimId = null;
+      return;
+    }
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+      if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(96, 165, 250, 0.55)";
+      ctx.fill();
+
+      for (let j = i + 1; j < particles.length; j++) {
+        const q = particles[j];
+        const dx = p.x - q.x;
+        const dy = p.y - q.y;
+        const d = Math.hypot(dx, dy);
+        if (d < 130) {
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(q.x, q.y);
+          ctx.strokeStyle = `rgba(99, 102, 241, ${(1 - d / 130) * 0.25})`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+    }
+    authAnimId = requestAnimationFrame(loop);
+  };
+
+  authAnimId = requestAnimationFrame(loop);
+}
+
+// ==================================
+// 4. NAVIGATION & HEADER
+// ==================================
+
 function closeProfileDropdown() {
   $("profileDropdown")?.classList.add("hidden");
   $("userChip")?.setAttribute("aria-expanded", "false");
@@ -276,6 +534,7 @@ function closeProfileDropdown() {
 
 function showPage(page) {
   closeProfileDropdown();
+  $("notifDropdown")?.classList.add("hidden");
 
   if (!checkFirebase() && page !== "home" && page !== "auth") {
     return;
@@ -309,8 +568,9 @@ function showPage(page) {
     btn.classList.toggle("activeNav", btn.dataset.page === page);
   });
 
+  if (page === "auth") setTimeout(startAuthCanvasAnimation, 50);
   if (page === "provider" && currentUser) loadProviderProfile();
-  if (page === "orders" && currentUser) subscribeMyBookings();
+  if (page === "orders" && currentUser) renderCustomerBookingsUI();
   if (page === "profile" && currentUser) renderProfilePage();
   if (page === "admin" && isAdmin) loadAdminDashboard();
 
@@ -334,6 +594,7 @@ function updateHeaderLocationChip() {
 function updateHeader() {
   $("loginBtn").classList.toggle("hidden", !!currentUser);
   $("profileMenuWrap").classList.toggle("hidden", !currentUser);
+  $("notifWrap").classList.toggle("hidden", !currentUser);
   $("adminNav").classList.toggle("hidden", !isAdmin);
   $("ddAdminBtn")?.classList.toggle("hidden", !isAdmin);
 
@@ -373,6 +634,7 @@ function updateHeader() {
 
 $("userChip")?.addEventListener("click", event => {
   event.stopPropagation();
+  $("notifDropdown")?.classList.add("hidden");
   const dd = $("profileDropdown");
   const opening = dd.classList.contains("hidden");
   dd.classList.toggle("hidden", !opening);
@@ -404,14 +666,8 @@ $("headerLocBtn")?.addEventListener("click", () => {
   });
 });
 
-document.addEventListener("click", event => {
-  if (!event.target.closest("#profileMenuWrap")) {
-    closeProfileDropdown();
-  }
-});
-
 // ==================================
-// 2. GEOCODING & 3D MAP HELPERS
+// 5. GEOCODING & 3D MAP HELPERS
 // ==================================
 
 async function reverseGeocode(lat, lng) {
@@ -476,7 +732,7 @@ function createPinElement(emoji, bgClass = "pinBlue") {
   return el;
 }
 
-// --- 2A. 3D LOCATION PICKER ---
+// --- 5A. 3D LOCATION PICKER ---
 
 function openLocationPicker({ initialLat, initialLng, onConfirm }) {
   if (!window.maplibregl) {
@@ -607,7 +863,7 @@ $("confirmPickerBtn")?.addEventListener("click", () => {
 $("closePickerBtn")?.addEventListener("click", () => $("locationPickerDialog").close());
 $("cancelPickerBtn")?.addEventListener("click", () => $("locationPickerDialog").close());
 
-// --- 2B. FIRST-TIME SMART LOCATION ONBOARDING ---
+// --- 5B. FIRST-TIME LOCATION ONBOARDING ---
 
 function maybeShowLocationOnboarding() {
   if (!currentUser || onboardingShownThisSession) return;
@@ -683,7 +939,7 @@ $("onboardingForm")?.addEventListener("submit", async event => {
 
     $("onboardingDialog").close();
     updateHeaderLocationChip();
-    notify("Location & Profile setup complete! Ab aap ready hain.");
+    notify("Location & Profile setup complete!");
     if (currentPage === "profile") renderProfilePage();
   } catch (err) {
     handleError(err);
@@ -694,7 +950,7 @@ $("onboardingForm")?.addEventListener("submit", async event => {
 
 $("skipOnboardingBtn")?.addEventListener("click", () => $("onboardingDialog").close());
 
-// --- 2C. HOME 3D EXPLORER MAP ---
+// --- 5C. HOME 3D EXPLORER MAP ---
 
 function ensureHome3dMap() {
   if (!window.maplibregl) return;
@@ -800,7 +1056,7 @@ $("homeMapCenterBtn")?.addEventListener("click", async () => {
   }
 });
 
-// --- 2D. 3D REAL-TIME LIVE TRACKING MODAL ---
+// --- 5D. 3D LIVE TRACKING MODAL + SAFETY SHIELD ---
 
 async function fetchRoadRoute(fromLng, fromLat, toLng, toLat) {
   try {
@@ -1012,6 +1268,20 @@ $("trackFollowBtn")?.addEventListener("click", () => {
   $("trackFollowBtn").textContent = `🎯 Auto-Follow: ${trackAutoFollow ? "ON" : "OFF"}`;
 });
 
+$("trackShareFamilyBtn")?.addEventListener("click", () => {
+  if (!activeTrackJob) return;
+  const j = activeTrackJob;
+  const mapsUrl = j.customerLat && j.customerLng
+    ? `https://maps.google.com/?q=${j.customerLat},${j.customerLng}`
+    : "";
+  const msg =
+    `🛡️ KaamNear Safety Share\n` +
+    `Service: ${j.service}\n` +
+    `Partner: ${j.providerName} (${j.providerPhone || "N/A"})\n` +
+    `Address: ${j.address}\n${mapsUrl}`;
+  window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+});
+
 $("trackDemoMoveBtn")?.addEventListener("click", async () => {
   if (!activeTrackJob) return;
   if (trackDemoTimer) {
@@ -1038,7 +1308,10 @@ $("trackDemoMoveBtn")?.addEventListener("click", async () => {
       $("trackLiveState").textContent = "🎉 Partner Arrived!";
       $("trackDistance").textContent = "0.00 km";
       $("trackEta").textContent = "Arrived";
-      notify("Partner aapki location par pahunch gaya!");
+      pushAppNotification({
+        title: "🎉 Partner Arrived!",
+        body: `${activeTrackJob.providerName} aapki location par pahunch gaye hain.`
+      });
       return;
     }
 
@@ -1057,7 +1330,7 @@ $("trackDemoMoveBtn")?.addEventListener("click", async () => {
   }, 800);
 });
 
-// --- 2E. PROVIDER LIVE GPS SHARING ---
+// --- 5E. PROVIDER LIVE GPS SHARING ---
 
 function stopProviderLiveSharing() {
   if (geoWatchId !== null && navigator.geolocation) {
@@ -1075,6 +1348,7 @@ function stopProviderLiveSharing() {
   }
 
   $("liveShareBanner")?.classList.add("hidden");
+  renderPartnerJobsUI();
 }
 
 function startProviderLiveSharing(bookingId) {
@@ -1088,7 +1362,7 @@ function startProviderLiveSharing(bookingId) {
   lastGeoPushTs = 0;
   $("liveShareBanner")?.classList.remove("hidden");
 
-  notify("Live GPS ON! Customer ab aapko 3D map par live dekh sakta hai.");
+  notify("Live GPS ON! Customer ko notification bhej diya gaya hai.");
 
   geoWatchId = navigator.geolocation.watchPosition(
     async pos => {
@@ -1116,7 +1390,7 @@ function startProviderLiveSharing(bookingId) {
     { enableHighAccuracy: true, maximumAge: 3000, timeout: 15000 }
   );
 
-  // Immediately open 3D route map for partner too
+  renderPartnerJobsUI();
   openLiveTracking(bookingId);
 }
 
@@ -1126,7 +1400,7 @@ $("stopAllTrackingBtn")?.addEventListener("click", () => {
 });
 
 // ==================================
-// 3. IN-APP REAL-TIME BOOKING CHAT
+// 6. IN-APP REAL-TIME CHAT + QUICK REPLIES
 // ==================================
 
 function openBookingChat(bookingId) {
@@ -1151,7 +1425,7 @@ function openBookingChat(bookingId) {
     const box = $("chatMessages");
 
     if (!msgs.length) {
-      box.innerHTML = `<p class="muted" style="text-align:center;margin:28px 0">Abhi koi message nahi hai. Yahan se direct baat shuru karein!</p>`;
+      box.innerHTML = `<p class="muted" style="text-align:center;margin:28px 0">Abhi koi message nahi hai. Neeche quick reply ya apna message bhejein!</p>`;
       return;
     }
 
@@ -1180,14 +1454,8 @@ function closeBookingChat() {
 
 $("closeChatBtn")?.addEventListener("click", closeBookingChat);
 
-$("chatForm")?.addEventListener("submit", async event => {
-  event.preventDefault();
-  if (!activeChatBookingId || !currentUser) return;
-
-  const text = $("chatInput").value.trim();
-  if (!text) return;
-  $("chatInput").value = "";
-
+async function sendChatText(text) {
+  if (!activeChatBookingId || !currentUser || !text) return;
   try {
     await updateDoc(doc(db, "bookings", activeChatBookingId), {
       messages: arrayUnion({
@@ -1200,10 +1468,225 @@ $("chatForm")?.addEventListener("submit", async event => {
   } catch (err) {
     handleError(err);
   }
+}
+
+$("chatQuickReplies")?.addEventListener("click", event => {
+  const chip = event.target.closest(".qrChip");
+  if (!chip) return;
+  sendChatText(chip.textContent.trim());
+});
+
+$("chatForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const text = $("chatInput").value.trim();
+  if (!text) return;
+  $("chatInput").value = "";
+  await sendChatText(text);
 });
 
 // ==================================
-// 4. EXECUTIVE PROFILE STUDIO
+// 7. BACKGROUND REAL-TIME BOOKING LISTENERS (ALWAYS-ON ALERTS)
+// ==================================
+
+function startBackgroundListeners() {
+  if (!currentUser || !db) return;
+
+  if (myBookingsUnsub) { myBookingsUnsub(); myBookingsUnsub = null; }
+  if (providerJobsUnsub) { providerJobsUnsub(); providerJobsUnsub = null; }
+
+  prevCustStateMap = {};
+  prevPartnerStateMap = {};
+  custFirstSnap = true;
+  partnerFirstSnap = true;
+
+  // 1) Customer live bookings listener (runs on ALL pages!)
+  const custQ = query(
+    collection(db, "bookings"),
+    where("customerId", "==", currentUser.uid),
+    limit(40)
+  );
+
+  myBookingsUnsub = onSnapshot(custQ, snap => {
+    const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    list.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+
+    list.forEach(job => {
+      bookingsCache[job.id] = job;
+      const prev = prevCustStateMap[job.id];
+
+      if (!custFirstSnap && prev) {
+        if (prev.status !== job.status) {
+          if (job.status === "accepted") {
+            pushAppNotification({
+              title: "✅ Booking Accepted!",
+              body: `${job.providerName} ne aapki ${job.service} booking accept kar li hai.`,
+              targetPage: "orders",
+              bookingId: job.id
+            });
+          } else if (job.status === "completed") {
+            pushAppNotification({
+              title: "🎉 Service Completed!",
+              body: `${job.service} complete ho gaya. Kripya ${job.providerName} ko rating dein!`,
+              targetPage: "orders",
+              bookingId: job.id
+            });
+          } else if (job.status === "cancelled") {
+            pushAppNotification({
+              title: "❌ Booking Cancelled",
+              body: `${job.service} booking cancel ho gayi hai.`,
+              targetPage: "orders",
+              bookingId: job.id
+            });
+          }
+        }
+
+        if (!prev.trackingActive && job.trackingActive) {
+          pushAppNotification({
+            title: "🛵 Partner On The Way!",
+            body: `${job.providerName} live GPS ke saath aa rahe hain — 3D Map par dekhein!`,
+            targetPage: "orders",
+            bookingId: job.id
+          });
+        }
+
+        const msgCount = Array.isArray(job.messages) ? job.messages.length : 0;
+        if (msgCount > prev.msgCount) {
+          const last = job.messages[msgCount - 1];
+          if (last && last.senderId !== currentUser.uid) {
+            pushAppNotification({
+              title: `💬 Message from ${last.senderName || job.providerName}`,
+              body: last.text,
+              targetPage: "orders",
+              bookingId: job.id
+            });
+          }
+        }
+      }
+
+      prevCustStateMap[job.id] = {
+        status: job.status,
+        trackingActive: Boolean(job.trackingActive),
+        msgCount: Array.isArray(job.messages) ? job.messages.length : 0
+      };
+    });
+
+    custFirstSnap = false;
+    customerBookingsList = list;
+    if (currentPage === "orders") renderCustomerBookingsUI();
+  }, err => console.warn("Customer live listener error:", err));
+
+  // 2) Partner live jobs listener (runs on ALL pages if partner!)
+  if (isPartner) {
+    const partQ = query(
+      collection(db, "bookings"),
+      where("providerId", "==", currentUser.uid),
+      limit(40)
+    );
+
+    providerJobsUnsub = onSnapshot(partQ, snap => {
+      const jobs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      jobs.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+
+      jobs.forEach(job => {
+        bookingsCache[job.id] = job;
+        const prev = prevPartnerStateMap[job.id];
+
+        if (!partnerFirstSnap) {
+          if (!prev) {
+            pushAppNotification({
+              title: "🔔 New Booking Request!",
+              body: `${job.customerName} ne ${job.service} (${job.timeSlot || job.date}) book kiya — ₹${job.priceEstimate}`,
+              targetPage: "provider",
+              bookingId: job.id
+            });
+          } else {
+            if (prev.paymentStatus !== "paid" && job.paymentStatus === "paid") {
+              pushAppNotification({
+                title: "💰 Online Payment Received!",
+                body: `${job.customerName} ne ₹${job.priceEstimate} online pay kar diya.`,
+                targetPage: "provider",
+                bookingId: job.id
+              });
+            }
+            if (prev.status !== "cancelled" && job.status === "cancelled") {
+              pushAppNotification({
+                title: "❌ Customer Cancelled Booking",
+                body: `${job.customerName} ne ${job.service} booking cancel kar di.`,
+                targetPage: "provider",
+                bookingId: job.id
+              });
+            }
+            const msgCount = Array.isArray(job.messages) ? job.messages.length : 0;
+            if (msgCount > prev.msgCount) {
+              const last = job.messages[msgCount - 1];
+              if (last && last.senderId !== currentUser.uid) {
+                pushAppNotification({
+                  title: `💬 Message from ${last.senderName || job.customerName}`,
+                  body: last.text,
+                  targetPage: "provider",
+                  bookingId: job.id
+                });
+              }
+            }
+          }
+        }
+
+        prevPartnerStateMap[job.id] = {
+          status: job.status,
+          paymentStatus: job.paymentStatus,
+          msgCount: Array.isArray(job.messages) ? job.messages.length : 0
+        };
+      });
+
+      partnerFirstSnap = false;
+      partnerJobsList = jobs;
+      if (currentPage === "provider") {
+        renderPartnerStatsUI();
+        renderPartnerJobsUI();
+      }
+    }, err => console.warn("Partner live listener error:", err));
+  }
+}
+
+function renderCustomerBookingsUI() {
+  const el = $("myBookings");
+  if (!el) return;
+  el.innerHTML = customerBookingsList.length
+    ? customerBookingsList.map(job => bookingCard(job)).join("")
+    : "<p>You have no bookings yet. Home page se apni pehli service book karein!</p>";
+}
+
+function renderPartnerStatsUI() {
+  const row = $("partnerStatsRow");
+  if (!row || !partnerProfile || partnerProfile.status !== "approved") {
+    row?.classList.add("hidden");
+    return;
+  }
+  row.classList.remove("hidden");
+
+  const completed = partnerJobsList.filter(j => j.status === "completed");
+  const active = partnerJobsList.filter(j => ["requested", "accepted"].includes(j.status));
+  const earnings = partnerJobsList
+    .filter(j => j.status === "completed" || j.paymentStatus === "paid")
+    .reduce((sum, j) => sum + Number(j.priceEstimate || 0), 0);
+  const avg = getAvgRating(partnerProfile);
+
+  $("pStatEarnings").textContent = `₹${earnings.toLocaleString("en-IN")}`;
+  $("pStatCompleted").textContent = String(completed.length);
+  $("pStatActive").textContent = String(active.length);
+  $("pStatRating").textContent = avg > 0 ? `${avg.toFixed(1)} ⭐` : "New";
+}
+
+function renderPartnerJobsUI() {
+  const el = $("providerJobs");
+  if (!el || !partnerProfile || partnerProfile.status !== "approved") return;
+  el.innerHTML = partnerJobsList.length
+    ? partnerJobsList.map(job => bookingCard(job, true)).join("")
+    : "<p>Abhi koi customer booking request nahi aayi hai.</p>";
+}
+
+// ==================================
+// 8. EXECUTIVE PROFILE STUDIO
 // ==================================
 
 function createEmojiAvatarDataUrl(emoji, bgColor) {
@@ -1292,7 +1775,6 @@ async function loadUserProfileData(user) {
 
   writeLocalProfile(user.uid, userProfile);
 
-  // Auto-create profile in Firestore on first Google/Email login
   if (!docExists) {
     try {
       await setDoc(doc(db, "users", user.uid), {
@@ -1409,21 +1891,11 @@ async function renderProfilePage() {
 
   $("statSaved").textContent = String(getSavedIds().length);
 
-  try {
-    const snap = await getDocs(query(
-      collection(db, "bookings"),
-      where("customerId", "==", currentUser.uid),
-      limit(50)
-    ));
-    const list = snap.docs.map(d => d.data());
-    const paid = list.filter(b => b.paymentStatus === "paid");
-    const spent = paid.reduce((acc, b) => acc + Number(b.priceEstimate || 0), 0);
-    $("statBookings").textContent = String(list.length);
-    $("statPaid").textContent = String(paid.length);
-    $("statSpent").textContent = `₹${spent.toLocaleString("en-IN")}`;
-  } catch (err) {
-    console.warn("Profile stats load skipped:", err);
-  }
+  const paid = customerBookingsList.filter(b => b.paymentStatus === "paid");
+  const spent = paid.reduce((acc, b) => acc + Number(b.priceEstimate || 0), 0);
+  $("statBookings").textContent = String(customerBookingsList.length);
+  $("statPaid").textContent = String(paid.length);
+  $("statSpent").textContent = `₹${spent.toLocaleString("en-IN")}`;
 }
 
 $("coverThemeSwatches")?.addEventListener("click", async event => {
@@ -1572,7 +2044,7 @@ $("profileForm")?.addEventListener("submit", async event => {
 });
 
 // ==================================
-// 5. RAZORPAY & RECEIPT
+// 9. RAZORPAY & RECEIPT
 // ==================================
 
 async function payWithRazorpay({
@@ -1683,7 +2155,7 @@ async function payWithRazorpay({
 }
 
 function printReceipt(job) {
-  const win = window.open("", "_blank", "width=620,height=720");
+  const win = window.open("", "_blank", "width=620,height=740");
   if (!win) {
     notify("Popup blocked. Receipt ke liye popup allow karo.");
     return;
@@ -1714,7 +2186,8 @@ function printReceipt(job) {
           <tr><td>Service</td><td>${escapeHTML(job.service)}</td></tr>
           <tr><td>Provider</td><td>${escapeHTML(job.providerName)}</td></tr>
           <tr><td>Customer</td><td>${escapeHTML(job.customerName)}</td></tr>
-          <tr><td>Service Date</td><td>${escapeHTML(job.date)}</td></tr>
+          <tr><td>Date &amp; Slot</td><td>${escapeHTML(job.date)} ${job.timeSlot ? `(${escapeHTML(job.timeSlot)})` : ""}</td></tr>
+          ${job.couponCode ? `<tr><td>Promo Applied</td><td>${escapeHTML(job.couponCode)} (-₹${escapeHTML(job.discountAmount || 0)})</td></tr>` : ""}
           <tr><td>Payment Status</td><td>PAID</td></tr>
           <tr><td>Transaction ID</td><td>${escapeHTML(job.paymentId || "N/A")}</td></tr>
           <tr class="total"><td>Total Paid</td><td>₹${escapeHTML(job.priceEstimate || 0)}</td></tr>
@@ -1728,7 +2201,7 @@ function printReceipt(job) {
 }
 
 // ==================================
-// 6. INITIALIZE FIREBASE
+// 10. INITIALIZE FIREBASE
 // ==================================
 
 if (ready) {
@@ -1746,10 +2219,13 @@ if (ready) {
     currentUser = user;
     userProfile = null;
     partnerProfile = null;
+    customerBookingsList = [];
+    partnerJobsList = [];
     isAdmin = false;
     isPartner = false;
 
     if (user) {
+      loadSavedNotifs(user.uid);
       await loadUserProfileData(user);
 
       try {
@@ -1765,6 +2241,8 @@ if (ready) {
       } catch (error) {
         console.error("Role check error:", error);
       }
+
+      startBackgroundListeners();
     }
 
     updateHeader();
@@ -1780,13 +2258,13 @@ if (ready) {
     } else if (user && currentPage === "profile") {
       renderProfilePage();
     } else if (user && currentPage === "orders") {
-      subscribeMyBookings();
+      renderCustomerBookingsUI();
     } else if (user && currentPage === "provider") {
       loadProviderProfile();
     }
 
     if (user) {
-      setTimeout(maybeShowLocationOnboarding, 500);
+      setTimeout(maybeShowLocationOnboarding, 550);
     }
   });
 
@@ -1797,7 +2275,7 @@ if (ready) {
 }
 
 // ==================================
-// 7. NAVIGATION & AUTH
+// 11. NAVIGATION & ANIMATED AUTH
 // ==================================
 
 document.querySelectorAll("[data-page]").forEach(button => {
@@ -1845,6 +2323,7 @@ function setAuthMode(createAccount) {
 
   $("tabLogin").classList.toggle("active", !registerMode);
   $("tabRegister").classList.toggle("active", registerMode);
+  $("tabSlider")?.classList.toggle("right", registerMode);
 
   $("authTitle").textContent = registerMode
     ? "Create Your Account"
@@ -1855,8 +2334,8 @@ function setAuthMode(createAccount) {
     : "Apne account mein sign in karke aage badhein.";
 
   $("authSubmit").textContent = registerMode
-    ? "Create Account"
-    : "Login";
+    ? "Create Account →"
+    : "Login to KaamNear →";
 
   $("authName").required = registerMode;
 }
@@ -1940,7 +2419,7 @@ $("authForm").addEventListener("submit", async event => {
 });
 
 // ==================================
-// 8. AUTO GPS + MANUAL MAP + VOICE SEARCH
+// 12. SEARCH, VOICE & PROVIDERS
 // ==================================
 
 $("detectLocBtn")?.addEventListener("click", async () => {
@@ -1984,7 +2463,7 @@ $("homeMapPickBtn")?.addEventListener("click", () => {
 $("voiceSearchBtn")?.addEventListener("click", () => {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    notify("Voice search Chrome / Edge mobile ya desktop par chalta hai.");
+    notify("Voice search Chrome / Edge par chalta hai.");
     return;
   }
 
@@ -2195,7 +2674,7 @@ function renderProviders() {
 }
 
 // ==================================
-// 9. PARTNER HUB & LIVE JOBS
+// 13. PARTNER HUB
 // ==================================
 
 $("providerPickLocBtn")?.addEventListener("click", () => {
@@ -2238,7 +2717,7 @@ function updatePartnerAvailButton() {
   }
   const avail = partnerProfile.isAvailable !== false;
   btn.classList.remove("hidden");
-  btn.textContent = avail ? "🟢 Available (Click to Pause)" : "🔴 Busy (Click to Go Online)";
+  btn.textContent = avail ? "🟢 Available (Pause)" : "🔴 Busy (Go Online)";
   btn.classList.toggle("activeFilter", !avail);
 }
 
@@ -2311,6 +2790,7 @@ async function loadProviderProfile() {
     if (!snapshot.exists()) {
       partnerProfile = null;
       updatePartnerAvailButton();
+      $("partnerStatsRow")?.classList.add("hidden");
       $("providerForm").classList.remove("hidden");
       $("providerStatus").textContent = "Register to become a KaamNear Partner.";
       $("providerJobs").textContent = "No jobs yet.";
@@ -2324,6 +2804,7 @@ async function loadProviderProfile() {
     }
 
     partnerProfile = snapshot.data();
+    isPartner = partnerProfile.status === "approved";
     updatePartnerAvailButton();
     $("providerForm").classList.add("hidden");
 
@@ -2331,9 +2812,12 @@ async function loadProviderProfile() {
       `Partner Status: ${partnerProfile.status.toUpperCase()}` +
       (partnerProfile.upiId ? ` | UPI ID: ${partnerProfile.upiId}` : "");
 
-    if (partnerProfile.status === "approved") {
-      subscribeProviderJobs();
+    if (isPartner) {
+      if (!providerJobsUnsub) startBackgroundListeners();
+      renderPartnerStatsUI();
+      renderPartnerJobsUI();
     } else {
+      $("partnerStatsRow")?.classList.add("hidden");
       $("providerJobs").textContent = "Jobs will appear live here after admin approval.";
     }
   } catch (error) {
@@ -2341,39 +2825,61 @@ async function loadProviderProfile() {
   }
 }
 
-function subscribeProviderJobs() {
-  if (!currentUser) return;
-  if (providerJobsUnsub) {
-    providerJobsUnsub();
-    providerJobsUnsub = null;
+// ==================================
+// 14. BOOKING, COUPONS & BILL CALCULATION
+// ==================================
+
+function updateBookingBill() {
+  if (!selectedProvider) return;
+  const base = Number(selectedProvider.price) || 0;
+  let discount = 0;
+
+  if (appliedCoupon) {
+    if (appliedCoupon.type === "flat") {
+      discount = Math.min(base - 1, appliedCoupon.value);
+    } else if (appliedCoupon.type === "percent") {
+      discount = Math.min(appliedCoupon.max, Math.round((base * appliedCoupon.value) / 100));
+    }
+    if (discount < 0) discount = 0;
   }
 
-  const q = query(
-    collection(db, "bookings"),
-    where("providerId", "==", currentUser.uid),
-    limit(40)
-  );
-
-  let firstSnap = true;
-  providerJobsUnsub = onSnapshot(q, snap => {
-    const jobs = snap.docs.map(item => ({ id: item.id, ...item.data() }));
-    jobs.sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-
-    if (!firstSnap && snap.docChanges().some(c => c.type === "added")) {
-      notify("🔔 Nayi Customer Booking aayi hai! Exact location card par dekhein.");
-    }
-    firstSnap = false;
-
-    jobs.forEach(j => { bookingsCache[j.id] = j; });
-    $("providerJobs").innerHTML = jobs.length
-      ? jobs.map(job => bookingCard(job, true)).join("")
-      : "<p>Abhi koi customer booking request nahi aayi hai.</p>";
-  }, err => handleError(err));
+  const finalAmt = Math.max(1, base - discount);
+  $("billSubtotal").textContent = `₹${base}`;
+  $("billDiscount").textContent = `-₹${discount}`;
+  $("billDiscountRow").classList.toggle("hidden", discount <= 0);
+  $("billFinal").textContent = `₹${finalAmt}`;
+  $("bookingAmount").textContent = `Total Payable: ₹${finalAmt}`;
+  return { base, discount, finalAmt };
 }
 
-// ==================================
-// 10. CUSTOMER BOOKING, LOCATION, OTP & LIVE UPDATES
-// ==================================
+$("applyCouponBtn")?.addEventListener("click", () => {
+  if (!selectedProvider) return;
+  const code = ($("couponInput").value || "").trim().toUpperCase();
+  const base = Number(selectedProvider.price) || 0;
+
+  if (!code) {
+    appliedCoupon = null;
+    $("couponFeedback").textContent = "";
+    updateBookingBill();
+    return;
+  }
+
+  if (code === "FIRST50" && base >= 100) {
+    appliedCoupon = { code, type: "flat", value: 50 };
+    $("couponFeedback").textContent = "✅ FIRST50 applied! ₹50 discount mila.";
+  } else if (code === "KAAM10" && base >= 50) {
+    appliedCoupon = { code, type: "percent", value: 10, max: 200 };
+    $("couponFeedback").textContent = "✅ KAAM10 applied! 10% discount mila.";
+  } else if (code === "WELCOME100" && base >= 499) {
+    appliedCoupon = { code, type: "flat", value: 100 };
+    $("couponFeedback").textContent = "✅ WELCOME100 applied! ₹100 discount mila.";
+  } else {
+    appliedCoupon = null;
+    $("couponFeedback").textContent = "❌ Invalid coupon ya minimum order amount kam hai.";
+  }
+
+  updateBookingBill();
+});
 
 $("bookingAutoGpsBtn")?.addEventListener("click", async () => {
   const btn = $("bookingAutoGpsBtn");
@@ -2420,11 +2926,12 @@ function openBooking(providerId) {
     return;
   }
 
+  appliedCoupon = null;
+  $("couponInput").value = "";
+  $("couponFeedback").textContent = "";
+
   $("bookingProvider").textContent =
     `${selectedProvider.name} - ${selectedProvider.category}`;
-
-  $("bookingAmount").textContent =
-    `Service Charge: ₹${selectedProvider.price}`;
 
   $("bookingForm").reset();
   const bf = $("bookingForm").elements;
@@ -2449,6 +2956,8 @@ function openBooking(providerId) {
   ].join("-");
 
   $("bookingDate").min = today;
+  $("bookingDate").value = today;
+  updateBookingBill();
   $("bookingDialog").showModal();
 }
 
@@ -2466,13 +2975,13 @@ $("bookingForm").addEventListener("submit", async event => {
   const customerName = String(form.get("customerName")).trim();
   const phone = String(form.get("phone")).trim();
   const addressText = String(form.get("address")).trim();
+  const timeSlot = String(form.get("timeSlot") || "");
   const paymentMode = String(form.get("paymentMode") || "online");
-  const priceEstimate = Number(selectedProvider.price) || 0;
+  const { base, discount, finalAmt } = updateBookingBill();
 
   let custLat = Number(form.get("customerLat")) || userProfile?.lat || userCoords?.lat || null;
   let custLng = Number(form.get("customerLng")) || userProfile?.lng || userCoords?.lng || null;
 
-  // If user typed address manually without clicking map pin, auto-geocode it so partner still gets a real map pin!
   if ((!custLat || !custLng) && addressText) {
     try {
       const geo = await forwardGeocode(addressText);
@@ -2489,10 +2998,10 @@ $("bookingForm").addEventListener("submit", async event => {
   let paymentVerified = false;
 
   try {
-    if (paymentMode === "online" && priceEstimate > 0) {
+    if (paymentMode === "online" && finalAmt > 0) {
       $("bookingDialog").close();
       const payResult = await payWithRazorpay({
-        amountInRupees: priceEstimate,
+        amountInRupees: finalAmt,
         providerName: selectedProvider.name,
         service: selectedProvider.category,
         customerName,
@@ -2515,6 +3024,7 @@ $("bookingForm").addEventListener("submit", async event => {
       customerLat: custLat,
       customerLng: custLng,
       date: String(form.get("date")),
+      timeSlot,
       note: String(form.get("note")).trim(),
       providerId: selectedProvider.id,
       providerName: selectedProvider.name,
@@ -2523,7 +3033,10 @@ $("bookingForm").addEventListener("submit", async event => {
       providerLat: Number(selectedProvider.lat) || null,
       providerLng: Number(selectedProvider.lng) || null,
       service: selectedProvider.category,
-      priceEstimate,
+      originalPrice: base,
+      discountAmount: discount,
+      couponCode: appliedCoupon?.code || "",
+      priceEstimate: finalAmt,
       paymentMode,
       paymentStatus,
       paymentId,
@@ -2536,14 +3049,16 @@ $("bookingForm").addEventListener("submit", async event => {
       createdAt: serverTimestamp()
     };
 
-    await addDoc(collection(db, "bookings"), booking);
+    const docRef = await addDoc(collection(db, "bookings"), booking);
     if ($("bookingDialog").open) $("bookingDialog").close();
 
-    notify(
-      paymentStatus === "paid"
-        ? "Payment successful! Aapki exact location partner ko bhej di gayi hai."
-        : "Booking sent! Aapki exact location partner ko bhej di gayi hai."
-    );
+    pushAppNotification({
+      title: "🎉 Booking Request Sent!",
+      body: `Aapki exact location ${selectedProvider.name} ko bhej di gayi hai.`,
+      targetPage: "orders",
+      bookingId: docRef.id
+    });
+
     showPage("orders");
   } catch (error) {
     handleError(error);
@@ -2593,7 +3108,6 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
         data-next-status="completed">🔐 Verify OTP &amp; Complete</button>`;
   }
 
-  // Provider Live GPS Sharing + Turn-by-Turn Navigation to Customer
   if (forProvider && job.status === "accepted") {
     const isSharingThis = activeShareBookingId === job.id;
     actions += `
@@ -2611,7 +3125,6 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
     }
   }
 
-  // 3D Live Tracking & Route Map
   if (job.status !== "cancelled") {
     actions += `
       <button class="btn small outline"
@@ -2622,7 +3135,6 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
         data-open-chat="${escapeHTML(job.id)}">💬 Chat${msgCount ? ` (${msgCount})` : ""}</button>`;
   }
 
-  // Customer can cancel while still requested
   if (!forProvider && !forAdmin && job.status === "requested") {
     actions += `
       <button class="btn small outline"
@@ -2717,11 +3229,12 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
       ${renderStatusStepper(job)}
       ${destBox}
       <p>Provider: ${escapeHTML(job.providerName)} • Customer: ${escapeHTML(job.customerName)}</p>
-      <p>Date: ${escapeHTML(job.date)} • Phone: ${escapeHTML(job.phone)}</p>
-      <p>Problem: ${escapeHTML(job.note)}</p>
+      <p>Date: ${escapeHTML(job.date)}${job.timeSlot ? ` • <strong>${escapeHTML(job.timeSlot)}</strong>` : ""}</p>
+      <p>Phone: ${escapeHTML(job.phone)} • Problem: ${escapeHTML(job.note)}</p>
       <p>
-        Amount: <strong>₹${escapeHTML(amount)}</strong> •
-        <span class="payBadge ${payStatus}">${payStatus === "paid" ? "PAID" : "PENDING"}</span>
+        Amount: <strong>₹${escapeHTML(amount)}</strong>
+        ${job.couponCode ? `<span class="roleBadge">🎟️ ${escapeHTML(job.couponCode)}</span>` : ""}
+        • <span class="payBadge ${payStatus}">${payStatus === "paid" ? "PAID" : "PENDING"}</span>
       </p>
       ${job.paymentId ? `<p class="muted">Txn ID: ${escapeHTML(job.paymentId)}</p>` : ""}
       ${ratingBox}
@@ -2729,41 +3242,8 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
     </article>`;
 }
 
-function subscribeMyBookings() {
-  if (!currentUser) return;
-  if (myBookingsUnsub) {
-    myBookingsUnsub();
-    myBookingsUnsub = null;
-  }
-
-  $("myBookings").textContent = "Loading live bookings...";
-
-  const q = query(
-    collection(db, "bookings"),
-    where("customerId", "==", currentUser.uid),
-    limit(40)
-  );
-
-  myBookingsUnsub = onSnapshot(q, snapshot => {
-    const bookings = snapshot.docs.map(item => ({
-      id: item.id,
-      ...item.data()
-    }));
-
-    bookings.sort((a, b) =>
-      (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0)
-    );
-
-    bookings.forEach(j => { bookingsCache[j.id] = j; });
-
-    $("myBookings").innerHTML = bookings.length
-      ? bookings.map(job => bookingCard(job)).join("")
-      : "<p>You have no bookings yet. Home page se apni pehli service book karein!</p>";
-  }, error => handleError(error));
-}
-
 // ==================================
-// 11. PRIVATE ADMIN DASHBOARD
+// 15. PRIVATE ADMIN DASHBOARD
 // ==================================
 
 async function loadAdminDashboard() {
@@ -2842,10 +3322,18 @@ async function loadAdminDashboard() {
 }
 
 // ==================================
-// 12. GLOBAL CLICK HANDLERS
+// 16. GLOBAL CLICK HANDLERS
 // ==================================
 
 document.addEventListener("click", async event => {
+  const notifBtn = event.target.closest("[data-notif-open]");
+  if (notifBtn) {
+    const item = notifItems.find(n => n.id === notifBtn.dataset.notifOpen);
+    $("notifDropdown")?.classList.add("hidden");
+    if (item?.targetPage) showPage(item.targetPage);
+    return;
+  }
+
   const chatBtn = event.target.closest("[data-open-chat]");
   if (chatBtn) {
     openBookingChat(chatBtn.dataset.openChat);
@@ -3006,7 +3494,10 @@ document.addEventListener("click", async event => {
         paidAt: serverTimestamp()
       });
 
-      notify("Payment successful!");
+      pushAppNotification({
+        title: "💳 Payment Successful!",
+        body: `₹${job.priceEstimate} paid for ${job.service}. Receipt ab available hai.`
+      });
     } catch (error) {
       handleError(error);
     } finally {
@@ -3083,7 +3574,6 @@ document.addEventListener("click", async event => {
         throw new Error("Invalid booking status change.");
       }
 
-      // Provider OTP Verification before completing job
       if (nextStatus === "completed" && !isAdmin && booking.serviceOtp) {
         const entered = prompt("Customer se 4-digit Service OTP pooch kar yahan enter karein:");
         if (entered === null) {
@@ -3105,7 +3595,13 @@ document.addEventListener("click", async event => {
         updatedAt: serverTimestamp()
       });
 
-      notify(nextStatus === "completed" ? "✅ OTP Verified & Job Completed!" : `Booking updated: ${nextStatus}`);
+      notify(
+        nextStatus === "accepted"
+          ? "✅ Job Accepted! Customer ko notification bhej diya gaya."
+          : nextStatus === "completed"
+            ? "✅ OTP Verified & Job Completed!"
+            : `Booking updated: ${nextStatus}`
+      );
 
       if (isAdmin && currentPage === "admin") {
         await loadAdminDashboard();
