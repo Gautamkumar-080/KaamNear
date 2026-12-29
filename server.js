@@ -92,6 +92,35 @@ app.post("/api/verify-payment", (req, res) => {
 let nodemailer = null;
 try { nodemailer = require("nodemailer"); } catch {}
 
+// KAAMNEAR_RESEND_HTTPS_MAIL_START
+async function sendEmailViaResend({ to, subject, html, text }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    return { sent: false, reason: "RESEND_API_KEY missing" };
+  }
+  const fromAddr = process.env.RESEND_FROM || "KaamNear <onboarding@resend.dev>";
+  const resp = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${apiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      from: fromAddr,
+      to: Array.isArray(to) ? to : [to],
+      subject,
+      html,
+      text
+    })
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    return { sent: false, reason: data?.message || `Resend HTTP ${resp.status}` };
+  }
+  return { sent: true, id: data.id };
+}
+// KAAMNEAR_RESEND_HTTPS_MAIL_END
+
 app.post("/api/notify-admin-provider", async (req, res) => {
   try {
     const p = req.body || {};
