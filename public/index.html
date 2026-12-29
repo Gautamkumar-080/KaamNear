@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="hi">
+
+<head>
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9538449820375452"
+     crossorigin="anonymous"></script>
+
+<meta name="google-adsense-account" content="ca-pub-9538449820375452">
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KaamNear - India's Local Service Platform</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+    <script type="module" src="app.js"></script>
+</head>
+
+<body>
+
+    <header class="header">
+        <a href="#" class="logo" data-page="home">Kaam<span>Near</span></a>
+
+        <nav class="nav">
+            <button data-page="home">Home</button>
+            <button data-page="provider">Become a Partner</button>
+            <button data-page="orders">My Bookings</button>
+            <button id="adminNav" data-page="admin" class="hidden">Admin Panel</button>
+        </nav>
+
+        <div class="account">
+            <span id="userLabel"></span>
+            <button id="loginBtn" class="btn small">Login</button>
+            <button id="logoutBtn" class="btn small outline hidden">Logout</button>
+        </div>
+    </header>
+
+    <main>
+
+        <!-- HOME PAGE -->
+        <section id="homePage" class="page">
+            <div class="hero">
+                <div class="pill">🇮🇳 Connecting Services Across India</div>
+                <h1>Har Kaam Ke Liye<br><span>KaamNear Hai!</span></h1>
+                <p>Find trusted local professionals in your city.</p>
+
+                <form id="searchForm" class="searchBox">
+                    <input id="locationSearch" type="text" placeholder="Enter city or 6-digit pincode">
+
+                    <select id="categorySearch">
+                        <option value="">All Services</option>
+                        <option>Electrician</option>
+                        <option>Plumber</option>
+                        <option>AC Repair</option>
+                        <option>Mobile Repair</option>
+                        <option>Carpenter</option>
+                        <option>Painter</option>
+                        <option>Cleaning</option>
+                        <option>Appliance Repair</option>
+                        <option>Other</option>
+                    </select>
+
+                    <button class="btn" type="submit">Search</button>
+                </form>
+            </div>
+
+            <div class="container">
+                <h2>Explore Services</h2>
+
+                <div class="serviceGrid">
+                    <button class="service" data-service="Electrician">⚡<span>Electrician</span></button>
+                    <button class="service" data-service="Plumber">🔧<span>Plumber</span></button>
+                    <button class="service" data-service="AC Repair">❄️<span>AC Repair</span></button>
+                    <button class="service" data-service="Mobile Repair">📱<span>Mobile Repair</span></button>
+                    <button class="service" data-service="Carpenter">🪚<span>Carpenter</span></button>
+                    <button class="service" data-service="Painter">🎨<span>Painter</span></button>
+                    <button class="service" data-service="Cleaning">🧹<span>Cleaning</span></button>
+                    <button class="service" data-service="Appliance Repair">🛠️<span>Appliances</span></button>
+                </div>
+
+                <div class="sectionHead">
+                    <h2>Available Professionals</h2>
+                    <p id="searchInfo">Search your city to find professionals.</p>
+                </div>
+
+                <div id="providerGrid" class="cards"></div>
+            </div>
+        </section>
+
+        <!-- LOGIN PAGE -->
+        <section id="authPage" class="page hidden">
+            <div class="formCard">
+                <h2 id="authTitle">Welcome Back</h2>
+                <p>Login to your KaamNear account.</p>
+
+                <form id="authForm">
+                    <div id="nameField" class="hidden">
+                        <label>Your Name</label>
+                        <input id="authName" placeholder="Full name">
+                    </div>
+
+                    <label>Email Address</label>
+                    <input id="authEmail" type="email" required placeholder="you@example.com">
+
+                    <label>Password</label>
+                    <input id="authPassword" type="password" minlength="6" required placeholder="Minimum 6 characters">
+
+                    <button id="authSubmit" class="btn full" type="submit">
+                        Login
+                    </button>
+                </form>
+
+                <p class="center">
+                    <button id="authToggle" class="textBtn" type="button">
+                        Create a new account
+                    </button>
+                </p>
+            </div>
+        </section>
+
+        <!-- PROVIDER PAGE -->
+        <section id="providerPage" class="page hidden">
+            <div class="container narrow">
+                <h1>Become a KaamNear Partner</h1>
+                <p>Register your service and reach customers across India.</p>
+
+                <div id="providerStatus" class="notice"></div>
+
+                <form id="providerForm" class="formCard">
+                    <h2>Service Provider Registration</h2>
+
+                    <label>Full Name / Business Name</label>
+                    <input name="name" required maxlength="80">
+
+                    <label>Service Category</label>
+                    <select name="category" required>
+                        <option value="">Select Service</option>
+                        <option>Electrician</option>
+                        <option>Plumber</option>
+                        <option>AC Repair</option>
+                        <option>Mobile Repair</option>
+                        <option>Carpenter</option>
+                        <option>Painter</option>
+                        <option>Cleaning</option>
+                        <option>Appliance Repair</option>
+                        <option>Other</option>
+                    </select>
+
+                    <label>City</label>
+                    <input name="city" required placeholder="Mumbai">
+
+                    <label>State</label>
+                    <input name="state" required placeholder="Maharashtra">
+
+                    <label>Service Pincode</label>
+                    <input name="pincode" pattern="[0-9]{6}" maxlength="6" inputmode="numeric" required>
+
+                    <label>Mobile Number</label>
+                    <input name="phone" pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" required>
+
+                    <label>UPI ID (Online Payment Receive Karne Ke Liye)</label>
+                    <input name="upiId" required placeholder="example@okaxis / 9876543210@ybl" maxlength="80">
+
+                    <label>Starting Service Charge (₹)</label>
+                    <input name="price" type="number" min="1" max="1000000" required>
+
+                    <label>About Your Service</label>
+                    <textarea name="description" rows="4" maxlength="500" required></textarea>
+
+                    <button class="btn full" type="submit">
+                        Submit for Verification
+                    </button>
+                </form>
+
+                <div class="sectionHead">
+                    <h2>Jobs Assigned to You</h2>
+                </div>
+                <div id="providerJobs" class="cards"></div>
+            </div>
+        </section>
+
+        <!-- CUSTOMER BOOKINGS -->
+        <section id="ordersPage" class="page hidden">
+            <div class="container">
+                <h1>My Bookings</h1>
+                <p>Track your service requests and online payments.</p>
+                <div id="myBookings" class="cards"></div>
+            </div>
+        </section>
+
+        <!-- PRIVATE ADMIN PAGE -->
+        <section id="adminPage" class="page hidden">
+            <div class="container">
+                <h1>KaamNear Admin Dashboard</h1>
+                <p>Manage the service platform.</p>
+
+                <div id="adminStats" class="stats"></div>
+
+                <div class="sectionHead">
+                    <h2>Pending Provider Approvals</h2>
+                </div>
+                <div id="pendingProviders" class="cards"></div>
+
+                <div class="sectionHead">
+                    <h2>Recent Customer Bookings</h2>
+                </div>
+                <div id="adminBookings" class="cards"></div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- BOOKING POPUP -->
+    <dialog id="bookingDialog">
+        <div class="dialogBody">
+            <h2>Book Your Service</h2>
+            <p id="bookingProvider"></p>
+            <p id="bookingAmount" class="price"></p>
+
+            <form id="bookingForm">
+                <label>Your Name</label>
+                <input name="customerName" required>
+
+                <label>Mobile Number</label>
+                <input name="phone" pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" required>
+
+                <label>Full Service Address</label>
+                <textarea name="address" rows="3" required></textarea>
+
+                <label>Preferred Date</label>
+                <input id="bookingDate" name="date" type="date" required>
+
+                <label>Problem Description</label>
+                <textarea name="note" rows="3" required></textarea>
+
+                <label>Payment Option</label>
+                <select name="paymentMode" required>
+                    <option value="online">Pay Online Now (Razorpay - UPI / Card / NetBanking)</option>
+                    <option value="later">Pay After Service (Direct UPI / Online Later)</option>
+                </select>
+
+                <button class="btn full" type="submit">Proceed &amp; Confirm Booking</button>
+                <button id="closeBooking" class="btn outline full" type="button">Cancel</button>
+            </form>
+        </div>
+    </dialog>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <footer>
+        <h3>KaamNear</h3>
+        <p>Connecting India with local service professionals.</p>
+        <small>© 2026 KaamNear. All rights reserved.</small>
+    </footer>
+
+</body>
+
+</html>

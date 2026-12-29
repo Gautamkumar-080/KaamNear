@@ -1,0 +1,406 @@
+
+:root {
+  --primary: #2563eb;
+  --dark: #0f172a;
+  --muted: #64748b;
+  --light: #f5f7fb;
+  --border: #e2e8f0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: var(--light);
+  color: var(--dark);
+  line-height: 1.5;
+}
+
+button, input, select, textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.header {
+  background: white;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 15px;
+  padding: 15px 5%;
+  box-shadow: 0 2px 10px #0000000c;
+}
+
+.logo {
+  text-decoration: none;
+  font-size: 27px;
+  font-weight: 800;
+  color: var(--dark);
+}
+
+.logo span, .hero h1 span {
+  color: var(--primary);
+}
+
+.nav, .account {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.nav button, .textBtn {
+  border: 0;
+  background: transparent;
+  color: var(--dark);
+  padding: 8px;
+}
+
+.nav button:hover, .textBtn:hover {
+  color: var(--primary);
+}
+
+.btn {
+  display: inline-block;
+  border: 1px solid var(--primary);
+  border-radius: 10px;
+  padding: 12px 20px;
+  background: var(--primary);
+  color: white;
+  font-weight: 700;
+}
+
+.btn:hover {
+  filter: brightness(0.92);
+}
+
+.btn.small {
+  padding: 9px 15px;
+}
+
+.btn.outline {
+  color: var(--primary);
+  background: white;
+}
+
+.btn.full {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hero {
+  padding: 70px 20px;
+  text-align: center;
+  background: linear-gradient(135deg, #eff6ff, #dbeafe);
+}
+
+.hero h1 {
+  font-size: clamp(32px, 5vw, 57px);
+  line-height: 1.15;
+  margin: 20px 0;
+}
+
+.hero p, .container > p {
+  color: var(--muted);
+}
+
+.pill {
+  display: inline-block;
+  padding: 8px 16px;
+  border-radius: 50px;
+  background: white;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.searchBox {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 830px;
+  margin: 30px auto 0;
+  padding: 12px;
+  border-radius: 15px;
+  background: white;
+  box-shadow: 0 8px 25px #00000012;
+}
+
+.searchBox input, .searchBox select {
+  flex: 1;
+  min-width: 180px;
+  margin: 0;
+}
+
+.container {
+  max-width: 1150px;
+  margin: auto;
+  padding: 40px 20px;
+}
+
+.container.narrow {
+  max-width: 760px;
+}
+
+.serviceGrid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 15px;
+  margin: 25px 0 45px;
+}
+
+.service {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  align-items: center;
+  border: 1px solid var(--border);
+  background: white;
+  border-radius: 14px;
+  padding: 25px 12px;
+  font-size: 28px;
+  box-shadow: 0 3px 12px #00000008;
+}
+
+.service span {
+  font-size: 15px;
+  font-weight: bold;
+}
+
+.service:hover {
+  border-color: var(--primary);
+  transform: translateY(-2px);
+}
+
+.sectionHead {
+  margin: 35px 0 18px;
+}
+
+.sectionHead p {
+  color: var(--muted);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+}
+
+.card, .formCard, .notice {
+  background: white;
+  border: 1px solid var(--border);
+  padding: 24px;
+  border-radius: 15px;
+  box-shadow: 0 4px 15px #00000008;
+}
+
+.card h3 {
+  margin: 5px 0;
+}
+
+.card p {
+  overflow-wrap: anywhere;
+}
+
+.card .muted {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.card .price {
+  color: var(--primary);
+  font-size: 22px;
+  font-weight: bold;
+}
+
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.formCard {
+  max-width: 460px;
+  margin: 35px auto;
+}
+
+.narrow .formCard {
+  max-width: 100%;
+}
+
+label {
+  display: block;
+  font-size: 14px;
+  font-weight: bold;
+  margin: 17px 0 6px;
+}
+
+input, select, textarea {
+  display: block;
+  width: 100%;
+  padding: 13px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: white;
+  outline-color: var(--primary);
+}
+
+textarea {
+  resize: vertical;
+}
+
+.center {
+  text-align: center;
+}
+
+.notice {
+  margin: 20px 0;
+  color: #1d4ed8;
+}
+
+.notice:empty {
+  display: none;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 15px;
+}
+
+.stat {
+  background: white;
+  padding: 22px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+}
+
+.stat strong {
+  display: block;
+  font-size: 30px;
+  color: var(--primary);
+}
+
+dialog {
+  width: min(95%, 480px);
+  border: 0;
+  border-radius: 16px;
+  padding: 0;
+  max-height: 90vh;
+  overflow: auto;
+}
+
+dialog::backdrop {
+  background: #0009;
+}
+
+.dialogBody {
+  padding: 26px;
+}
+
+#toast {
+  display: none;
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 999;
+  width: max-content;
+  max-width: 90%;
+  background: var(--dark);
+  color: white;
+  padding: 14px 20px;
+  border-radius: 10px;
+  box-shadow: 0 5px 25px #0003;
+}
+
+#toast.show {
+  display: block;
+}
+
+footer {
+  background: var(--dark);
+  color: white;
+  padding: 35px 20px;
+  text-align: center;
+}
+
+footer p, footer small {
+  color: #cbd5e1;
+}
+
+@media (max-width: 700px) {
+  .header {
+    justify-content: center;
+  }
+
+  .nav {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .nav button {
+    font-size: 12px;
+  }
+
+  .hero {
+    padding: 50px 15px;
+  }
+
+  .searchBox {
+    flex-direction: column;
+  }
+
+  .serviceGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .container {
+    padding: 25px 15px;
+  }
+
+  .formCard {
+    margin: 20px auto;
+  }
+}
+
+/* Razorpay & UPI Payment Badges */
+.payBadge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.payBadge.paid {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.payBadge.pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.linkBtn {
+  text-decoration: none;
+  text-align: center;
+}
