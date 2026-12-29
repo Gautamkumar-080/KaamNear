@@ -6,6 +6,9 @@ import {
   onAuthStateChanged,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  GoogleAuthProvider,
+  signInWithPopup,
+  sendPasswordResetEmail,
   signOut,
   updateProfile
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
@@ -57,14 +60,19 @@ const ready = Object.values(firebaseConfig).every(
 
 let auth = null;
 let db = null;
+let googleProvider = null;
 let currentUser = null;
 let isAdmin = false;
 let registerMode = false;
 let selectedProvider = null;
 let searchResults = [];
 let bookingsCache = {};
+let savedOnlyMode = false;
 let currentPage = "home";
 let nextPage = "home";
+
+const SAVED_KEY = "kaamnear_saved_providers";
+const THEME_KEY = "kaamnear_theme";
 
 const $ = id => document.getElementById(id);
 
@@ -77,6 +85,44 @@ function escapeHTML(value) {
     "'": "&#39;"
   })[char]);
 }
+
+function getSavedIds() {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function setSavedIds(ids) {
+  localStorage.setItem(SAVED_KEY, JSON.stringify([...new Set(ids)]));
+  updateSavedButton();
+}
+
+function updateSavedButton() {
+  const count = getSavedIds().length;
+  const btn = $("savedFilterBtn");
+  if (!btn) return;
+  btn.textContent = `${savedOnlyMode ? "❤️" : "🤍"} Saved (${count})`;
+  btn.classList.toggle("activeFilter", savedOnlyMode);
+}
+
+function initTheme() {
+  const saved = localStorage.getItem(THEME_KEY);
+  const dark = saved === "dark";
+  document.body.classList.toggle("dark", dark);
+  if ($("themeToggle")) $("themeToggle").textContent = dark ? "☀️" : "🌙";
+}
+
+initTheme();
+updateSavedButton();
+
+$("themeToggle")?.addEventListener("click", () => {
+  const dark = !document.body.classList.contains("dark");
+  document.body.classList.toggle("dark", dark);
+  localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+  $("themeToggle").textContent = dark ? "☀️" : "🌙";
+});
 
 function cleanIndianPhone(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
@@ -94,7 +140,7 @@ function notify(message) {
   toast.textContent = message;
   toast.classList.add("show");
   clearTimeout(notify.timer);
-  notify.timer = setTimeout(() => toast.classList.remove("show"), 4000);
+  notify.timer = setTimeout(() => toast.classList.remove("show"), 4200);
 }
 
 function handleError(error) {
@@ -104,6 +150,12 @@ function handleError(error) {
     notify("Permission denied. Firebase Security Rules check karo.");
   } else if (error?.code === "failed-precondition") {
     notify("Firestore query index banana zaroori hai.");
+  } else if (error?.code === "auth/popup-closed-by-user") {
+    notify("Google Sign-In popup band kar diya gaya.");
+  } else if (error?.code === "auth/unauthorized-domain") {
+    notify("Firebase Auth mein ye domain Authorized Domains mein add karo.");
+  } else if (error?.code === "auth/operation-not-allowed") {
+    notify("Firebase Console -> Authentication mein Google Sign-In Enable karo.");
   } else {
     notify(error?.message || "Something went wrong.");
   }
@@ -157,10 +209,24 @@ function updateHeader() {
   $("loginBtn").classList.toggle("hidden", !!currentUser);
   $("logoutBtn").classList.toggle("hidden", !currentUser);
   $("adminNav").classList.toggle("hidden", !isAdmin);
+  $("userChip").classList.toggle("hidden", !currentUser);
 
-  $("userLabel").textContent = currentUser
-    ? (currentUser.displayName || currentUser.email || "")
-    : "";
+  if (currentUser) {
+    const label = currentUser.displayName || currentUser.email || "User";
+    $("userLabel").textContent = label;
+
+    if (currentUser.photoURL) {
+      $("userAvatar").src = currentUser.photoURL;
+      $("userAvatar").classList.remove("hidden");
+      $("userInitial").classList.add("hidden");
+    } else {
+      $("userAvatar").classList.add("hidden");
+      $("userInitial").classList.remove("hidden");
+      $("userInitial").textContent = label.trim().charAt(0).toUpperCase() || "U";
+    }
+  } else {
+    $("userLabel").textContent = "";
+  }
 }
 
 // ==================================
@@ -334,6 +400,8 @@ if (ready) {
 
   auth = getAuth(app);
   db = getFirestore(app);
+  googleProvider = new GoogleAuthProvider();
+  googleProvider.setCustomParameters({ prompt: "select_account" });
 
   onAuthStateChanged(auth, async user => {
     currentUser = user;
@@ -368,7 +436,7 @@ if (ready) {
 }
 
 // ==================================
-// 5. NAVIGATION & AUTH
+// 5. NAVIGATION & PRO AUTH (GOOGLE + EMAIL + RESET)
 // ==================================
 
 document.querySelectorAll("[data-page]").forEach(button => {
@@ -378,7 +446,10 @@ document.querySelectorAll("[data-page]").forEach(button => {
   });
 });
 
-$("loginBtn").addEventListener("click", () => showPage("auth"));
+$("loginBtn").addEventListener("click", () => {
+  setAuthMode(false);
+  showPage("auth");
+});
 
 $("logoutBtn").addEventListener("click", async () => {
   if (!checkFirebase()) return;
@@ -399,24 +470,66 @@ $("logoutBtn").addEventListener("click", async () => {
 function setAuthMode(createAccount) {
   registerMode = createAccount;
   $("nameField").classList.toggle("hidden", !registerMode);
+  $("forgotRow").classList.toggle("hidden", registerMode);
+
+  $("tabLogin").classList.toggle("active", !registerMode);
+  $("tabRegister").classList.toggle("active", registerMode);
 
   $("authTitle").textContent = registerMode
     ? "Create Your Account"
     : "Welcome Back";
 
+  $("authSubtitle").textContent = registerMode
+    ? "Sirf 30 second mein naya KaamNear account banayein."
+    : "Apne account mein sign in karke aage badhein.";
+
   $("authSubmit").textContent = registerMode
     ? "Create Account"
     : "Login";
 
-  $("authToggle").textContent = registerMode
-    ? "Already have an account? Login"
-    : "Create a new account";
-
   $("authName").required = registerMode;
 }
 
-$("authToggle").addEventListener("click", () => {
-  setAuthMode(!registerMode);
+$("tabLogin").addEventListener("click", () => setAuthMode(false));
+$("tabRegister").addEventListener("click", () => setAuthMode(true));
+
+$("togglePwd").addEventListener("click", () => {
+  const input = $("authPassword");
+  const showing = input.type === "text";
+  input.type = showing ? "password" : "text";
+  $("togglePwd").textContent = showing ? "👁️" : "🙈";
+});
+
+$("googleLoginBtn").addEventListener("click", async () => {
+  if (!checkFirebase() || !googleProvider) return;
+  const btn = $("googleLoginBtn");
+  btn.disabled = true;
+
+  try {
+    await signInWithPopup(auth, googleProvider);
+    notify("Google se login ho gaya!");
+  } catch (error) {
+    handleError(error);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("forgotPwdBtn").addEventListener("click", async () => {
+  if (!checkFirebase()) return;
+  const email = $("authEmail").value.trim();
+  if (!email) {
+    notify("Pehle upar apna Email Address likho, phir Forgot Password dabao.");
+    $("authEmail").focus();
+    return;
+  }
+
+  try {
+    await sendPasswordResetEmail(auth, email);
+    notify("Password reset link aapke email par bhej diya gaya hai.");
+  } catch (error) {
+    handleError(error);
+  }
 });
 
 $("authForm").addEventListener("submit", async event => {
@@ -456,8 +569,58 @@ $("authForm").addEventListener("submit", async event => {
 });
 
 // ==================================
-// 6. ALL INDIA PROVIDER SEARCH & SORT
+// 6. NEAR ME GPS + SEARCH + SAVED FILTER
 // ==================================
+
+$("detectLocBtn")?.addEventListener("click", () => {
+  if (!navigator.geolocation) {
+    notify("Aapke browser mein GPS location support nahi hai.");
+    return;
+  }
+
+  const btn = $("detectLocBtn");
+  btn.disabled = true;
+  btn.textContent = "Locating...";
+
+  navigator.geolocation.getCurrentPosition(
+    async pos => {
+      try {
+        const { latitude, longitude } = pos.coords;
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`
+        );
+        const data = await res.json();
+        const addr = data.address || {};
+        const detected = addr.postcode || addr.city || addr.town || addr.village || addr.county || "";
+
+        if (detected) {
+          $("locationSearch").value = detected;
+          notify(`Location detected: ${detected}`);
+          searchProviders();
+        } else {
+          notify("City/Pincode detect nahi ho paya, manually likhein.");
+        }
+      } catch {
+        notify("Location fetch karne mein error aaya.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "📍 Near Me";
+      }
+    },
+    () => {
+      notify("Location permission allow karein.");
+      btn.disabled = false;
+      btn.textContent = "📍 Near Me";
+    },
+    { timeout: 10000 }
+  );
+});
+
+$("savedFilterBtn")?.addEventListener("click", () => {
+  savedOnlyMode = !savedOnlyMode;
+  updateSavedButton();
+  renderProviders();
+});
 
 $("searchForm").addEventListener("submit", event => {
   event.preventDefault();
@@ -521,34 +684,40 @@ async function searchProviders() {
 
 function renderProviders() {
   const sortMode = $("sortProviders")?.value || "default";
-  const sorted = [...searchResults];
+  const savedIds = getSavedIds();
+  let list = [...searchResults];
+
+  if (savedOnlyMode) {
+    list = list.filter(p => savedIds.includes(p.id));
+  }
 
   if (sortMode === "priceAsc") {
-    sorted.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+    list.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
   } else if (sortMode === "priceDesc") {
-    sorted.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+    list.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
   } else if (sortMode === "ratingDesc") {
-    sorted.sort((a, b) => getAvgRating(b) - getAvgRating(a));
+    list.sort((a, b) => getAvgRating(b) - getAvgRating(a));
   }
 
   $("searchInfo").textContent =
-    `${sorted.length} matching professionals shown (maximum 30).`;
+    `${list.length} matching professionals shown${savedOnlyMode ? " (Saved Only)" : " (maximum 30)"}.`;
 
-  if (!sorted.length) {
+  if (!list.length) {
     $("providerGrid").innerHTML = `
       <div class="card">
-        <h3>No verified provider found</h3>
-        <p>Try another location, or invite a professional to register.</p>
+        <h3>${savedOnlyMode ? "No saved professionals yet" : "No verified provider found"}</h3>
+        <p>${savedOnlyMode ? "Kisi bhi card par ❤️ dabakar save karein." : "Try another location, or invite a professional to register."}</p>
       </div>`;
     return;
   }
 
-  $("providerGrid").innerHTML = sorted.map(p => {
+  $("providerGrid").innerHTML = list.map(p => {
     const phone10 = cleanIndianPhone(p.phone);
+    const isSaved = savedIds.includes(p.id);
     const avg = getAvgRating(p);
     const ratingText = avg > 0
-      ? `⭐ ${avg.toFixed(1)} (${p.ratingCount} reviews)`
-      : "🆕 Verified Partner";
+      ? `⭐ ${avg.toFixed(1)} (${p.ratingCount})`
+      : "🆕 Verified";
 
     const waMsg = encodeURIComponent(
       `Namaste ${p.name}, mujhe KaamNear par ${p.category} service chahiye.`
@@ -559,13 +728,19 @@ function renderProviders() {
         <a class="btn small outline linkBtn" href="tel:+91${phone10}">📞 Call</a>
         <a class="btn small whatsappBtn linkBtn" target="_blank" rel="noopener"
            href="https://wa.me/91${phone10}?text=${waMsg}">💬 WhatsApp</a>
+        <button class="btn small outline" type="button" data-share="${escapeHTML(p.id)}">🔗 Share</button>
       </div>` : "";
 
     return `
       <article class="card">
         <div class="cardTop">
           <h3>${escapeHTML(p.name)}</h3>
-          <span class="ratingPill">${ratingText}</span>
+          <div class="topRight">
+            <span class="ratingPill">${ratingText}</span>
+            <button class="favBtn" type="button" data-fav="${escapeHTML(p.id)}" title="Save Partner">
+              ${isSaved ? "❤️" : "🤍"}
+            </button>
+          </div>
         </div>
         <p class="muted">${escapeHTML(p.category)}</p>
         <p>📍 ${escapeHTML(p.city)}, ${escapeHTML(p.state)} (${escapeHTML(p.pincode)})</p>
@@ -870,7 +1045,6 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
          href="https://wa.me/91${contactPhone}?text=${waText}">💬 WhatsApp</a>`;
   }
 
-  // Star rating box for customer after job completed
   let ratingBox = "";
   if (!forProvider && !forAdmin && job.status === "completed") {
     if (job.rating) {
@@ -1042,6 +1216,35 @@ async function loadAdminDashboard() {
 // ==================================
 
 document.addEventListener("click", async event => {
+  const favBtn = event.target.closest("[data-fav]");
+  if (favBtn) {
+    const id = favBtn.dataset.fav;
+    const current = getSavedIds();
+    if (current.includes(id)) {
+      setSavedIds(current.filter(x => x !== id));
+      notify("Saved list se hataya gaya.");
+    } else {
+      setSavedIds([...current, id]);
+      notify("Saved list mein add ho gaya ❤️");
+    }
+    renderProviders();
+    return;
+  }
+
+  const shareBtn = event.target.closest("[data-share]");
+  if (shareBtn) {
+    const p = searchResults.find(x => x.id === shareBtn.dataset.share);
+    if (!p) return;
+    const shareText = `${p.name} (${p.category}) - ${p.city} | From ₹${p.price} on KaamNear: ${location.origin}`;
+    if (navigator.share) {
+      navigator.share({ title: `KaamNear - ${p.name}`, text: shareText, url: location.origin }).catch(() => {});
+    } else if (navigator.clipboard) {
+      await navigator.clipboard.writeText(shareText);
+      notify("Partner details copy ho gayi! Ab kahin bhi paste karo.");
+    }
+    return;
+  }
+
   const bookButton = event.target.closest("[data-book]");
   if (bookButton) {
     openBooking(bookButton.dataset.book);
