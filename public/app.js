@@ -5372,7 +5372,7 @@ document.addEventListener("click", async event => {
       <div class="knAdminRow">
         <div>
           <strong>${b.serviceName || b.category || "Service"} — ₹${b.paidAmount || b.priceEstimate || 0}</strong>
-          <div class="muted" style="font-size:12px">Customer: ${b.customerName || "N/A"} • Status: <b>${b.status || "pending"}</b> • Pay: <b>${b.paymentStatus || "unpaid"}</b></div>
+          <div class="muted" style="font-size:12px">Customer: ${b.customerName || "N/A"} | Phone: ${b.customerPhone || b.phone || "N/A"} • Status: <b>${b.status || "pending"}</b> • Pay: <b>${b.paymentStatus || "unpaid"}</b></div>
         </div>
         <div class="knRowActions">
           ${b.paymentStatus !== "paid" ? `<button type="button" class="btn small" data-adm-act="markPaid" data-id="${b.id}">Mark Paid</button>` : ""}
@@ -6005,3 +6005,235 @@ document.addEventListener("click", async event => {
   setInterval(enhanceWalletModal, 1200);
 })();
 // KAAMNEAR_WALLET_SELF_WITHDRAW_END
+
+// KAAMNEAR_PAID_RECEIPT_WA_START
+(() => {
+  function buildPaidReceiptText({ name, amount, ref, purpose, method }) {
+    return [
+      "*KaamNear - Paid Receipt*",
+      `Namaste ${name || "Customer"},`,
+      "Aapka payment/refund safaltapoorvak bhej diya gaya hai.",
+      `Amount: Rs ${amount || 0}`,
+      `Purpose: ${purpose || "KaamNear Payment"}`,
+      `Ref / UTR: ${ref || "N/A"}`,
+      `Method: ${method || "Direct UPI"}`,
+      "Status: Paid",
+      `Date: ${new Date().toLocaleString("en-IN")}`,
+      "Dhanyavaad - Team KaamNear"
+    ].join("\n");
+  }
+
+  function openWaReceipt(info) {
+    let cleanPhone = String(info.phone || "").replace(/\D/g, "").slice(-10);
+    if (cleanPhone.length !== 10) {
+      const entered = prompt("WhatsApp number dalein (10 digit) - ya khaali chhod kar OK dabayein taaki contact khud chun sakein:", "");
+      if (entered === null) return;
+      cleanPhone = String(entered || "").replace(/\D/g, "").slice(-10);
+    }
+    const text = buildPaidReceiptText(info);
+    const url = cleanPhone.length === 10
+      ? `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(text)}`
+      : `https://wa.me/?text=${encodeURIComponent(text)}`;
+    window.open(url, "_blank", "noopener");
+  }
+
+  // A) Customer Wallet Withdraw tab mein WhatsApp phone field + fetch attach
+  function enhanceWalletPhoneInput() {
+    const pane = document.getElementById("knWTab-withdraw");
+    const submitBtn = document.getElementById("knCustWdSubmitBtn");
+    if (!pane || !submitBtn || document.getElementById("knCustWdPhone")) return;
+
+    const phoneInput = document.createElement("input");
+    phoneInput.type = "tel";
+    phoneInput.id = "knCustWdPhone";
+    phoneInput.maxLength = 14;
+    phoneInput.placeholder = "Aapka 10-digit WhatsApp number (receipt ke liye)";
+    phoneInput.style.cssText = "width:100%;margin-bottom:8px;padding:9px 12px;border-radius:10px;border:1px solid rgba(148,163,184,.4)";
+    const saved = localStorage.getItem("kn_cust_wa_phone") || (typeof partnerProfile !== "undefined" ? (partnerProfile?.phone || "") : "");
+    if (saved) phoneInput.value = saved;
+
+    phoneInput.addEventListener("input", () => {
+      localStorage.setItem("kn_cust_wa_phone", phoneInput.value.trim());
+    });
+    submitBtn.insertAdjacentElement("beforebegin", phoneInput);
+  }
+
+  if (!window.__knCustPhoneFetchPatched) {
+    window.__knCustPhoneFetchPatched = true;
+    const prevFetch = window.fetch;
+    window.fetch = function (...args) {
+      try {
+        const url = String(args[0] || "");
+        if (url.includes("/api/customer-wallet-withdraw") && args[1] && typeof args[1].body === "string") {
+          const body = JSON.parse(args[1].body);
+          const phoneVal = (document.getElementById("knCustWdPhone")?.value || localStorage.getItem("kn_cust_wa_phone") || (typeof partnerProfile !== "undefined" ? (partnerProfile?.phone || "") : "")).trim();
+          if (phoneVal && !body.customerPhone) {
+            body.customerPhone = phoneVal;
+            args[1] = { ...args[1], body: JSON.stringify(body) };
+          }
+        }
+      } catch {}
+      return prevFetch.apply(this, args);
+    };
+  }
+
+  // B) Admin Panel -> Quick QR Pay tab mein Phone, UTR aur Send Paid Receipt buttons
+  function enhanceAdminQuickPay() {
+    const form = document.querySelector("#knTab-payout .knQuickPayForm");
+    const genBtn = document.getElementById("admGenQrBtn");
+    if (form && genBtn && !document.getElementById("admPayPhone")) {
+      const phoneEl = document.createElement("input");
+      phoneEl.type = "tel";
+      phoneEl.id = "admPayPhone";
+      phoneEl.placeholder = "WhatsApp Number (10 digit, optional)";
+
+      const refEl = document.createElement("input");
+      refEl.type = "text";
+      refEl.id = "admPayRef";
+      refEl.placeholder = "UTR / Ref ID (optional, receipt ke liye)";
+
+      genBtn.insertAdjacentElement("beforebegin", phoneEl);
+      genBtn.insertAdjacentElement("beforebegin", refEl);
+    }
+
+    const preview = document.getElementById("admQrPreview");
+    if (preview && preview.querySelector("img") && !document.getElementById("admQuickWaReceiptBtn")) {
+      const wrap = document.createElement("div");
+      wrap.style.cssText = "display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px";
+
+      const waBtn = document.createElement("button");
+      waBtn.type = "button";
+      waBtn.id = "admQuickWaReceiptBtn";
+      waBtn.className = "btn small";
+      waBtn.style.cssText = "background:#16a34a;color:#fff";
+      waBtn.textContent = "Send Paid Receipt (WhatsApp)";
+      waBtn.addEventListener("click", () => {
+        const name = (document.getElementById("admPayName")?.value || "Partner").trim();
+        const upi = (document.getElementById("admPayUpi")?.value || "").trim();
+        const amt = Number(document.getElementById("admPayAmt")?.value || 0);
+        const phone = (document.getElementById("admPayPhone")?.value || "").trim();
+        const ref = (document.getElementById("admPayRef")?.value || `KN_${Date.now().toString().slice(-6)}`).trim();
+        openWaReceipt({
+          name,
+          phone,
+          amount: amt,
+          ref,
+          purpose: "KaamNear Instant Payout / Refund",
+          method: upi ? `Direct UPI (${upi})` : "Direct UPI"
+        });
+      });
+
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.id = "admQuickCopyReceiptBtn";
+      copyBtn.className = "btn small outline";
+      copyBtn.textContent = "Copy Receipt";
+      copyBtn.addEventListener("click", async () => {
+        const name = (document.getElementById("admPayName")?.value || "Partner").trim();
+        const upi = (document.getElementById("admPayUpi")?.value || "").trim();
+        const amt = Number(document.getElementById("admPayAmt")?.value || 0);
+        const ref = (document.getElementById("admPayRef")?.value || `KN_${Date.now().toString().slice(-6)}`).trim();
+        const text = buildPaidReceiptText({
+          name,
+          amount: amt,
+          ref,
+          purpose: "KaamNear Instant Payout / Refund",
+          method: upi ? `Direct UPI (${upi})` : "Direct UPI"
+        });
+        await navigator.clipboard.writeText(text).catch(() => {});
+        if (typeof notify === "function") notify("Paid Receipt copy ho gayi!");
+      });
+
+      wrap.appendChild(waBtn);
+      wrap.appendChild(copyBtn);
+      preview.appendChild(wrap);
+    }
+  }
+
+  // C) Admin Panel -> Bookings tab rows par Send Paid Receipt button
+  function enhanceAdminBookings() {
+    document.querySelectorAll("#admBookingsList .knAdminRow").forEach(row => {
+      if (row.querySelector(".knAdmReceiptBtn")) return;
+      const actions = row.querySelector(".knRowActions");
+      if (!actions) return;
+
+      const strongText = row.querySelector("strong")?.textContent || "KaamNear Service";
+      const metaText = row.querySelector(".muted")?.textContent || "";
+      const isPaid = /Pay:\s*paid/i.test(metaText);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = isPaid ? "btn small knAdmReceiptBtn" : "btn small outline knAdmReceiptBtn";
+      if (isPaid) btn.style.cssText = "background:#16a34a;color:#fff";
+      btn.textContent = "Send Paid Receipt";
+      btn.addEventListener("click", () => {
+        const amtMatch = strongText.match(/([0-9][0-9,]*)\s*$/);
+        const rupeeMatch = strongText.match(/₹\s*([0-9,]+)/);
+        const amount = (rupeeMatch?.[1] || amtMatch?.[1] || "0").replace(/,/g, "");
+        const service = strongText.replace(/₹.*$/, "").replace(/[—-]\s*$/, "").trim() || "KaamNear Service";
+        const custMatch = metaText.match(/Customer:\s*([^•]+)/);
+        const phoneMatch = metaText.match(/Phone:\s*([0-9+\s-]{10,14})/);
+        const bookingId = row.querySelector("[data-id]")?.getAttribute("data-id") || `BK_${Date.now().toString().slice(-6)}`;
+        openWaReceipt({
+          name: (custMatch?.[1] || "Customer").trim(),
+          phone: phoneMatch ? phoneMatch[1] : "",
+          amount,
+          ref: bookingId,
+          purpose: service,
+          method: "Online / Direct UPI"
+        });
+      });
+      actions.appendChild(btn);
+    });
+  }
+
+  // D) Admin Panel -> Partners tab rows par Paid Receipt button
+  function enhanceAdminPartners() {
+    document.querySelectorAll("#admPartnersList .knAdminRow").forEach(row => {
+      if (row.querySelector(".knAdmPartnerReceiptBtn")) return;
+      const actions = row.querySelector(".knRowActions");
+      if (!actions) return;
+
+      const strongText = row.querySelector("strong")?.textContent || "Partner";
+      const metaText = row.querySelector(".muted")?.textContent || "";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn small knAdmPartnerReceiptBtn";
+      btn.style.cssText = "background:#16a34a;color:#fff";
+      btn.textContent = "Paid Receipt";
+      btn.addEventListener("click", () => {
+        const amtInput = prompt("Partner ko bheji gayi rakam (Rs) dalein:", "");
+        if (!amtInput || Number(amtInput) <= 0) return;
+        const refInput = prompt("UTR / Ref ID dalein (optional):", `WD_${Date.now().toString().slice(-6)}`);
+        if (refInput === null) return;
+        const name = strongText.split("(")[0].trim() || "Partner";
+        const waHref = row.querySelector('a[href*="wa.me/91"]')?.getAttribute("href") || "";
+        const phoneFromLink = waHref.match(/wa\.me\/91(\d{10})/)?.[1] || "";
+        const phoneFromMeta = metaText.match(/Phone:\s*(\d{10})/)?.[1] || "";
+        const upi = metaText.match(/UPI:\s*([^\s•]+)/)?.[1] || "";
+        openWaReceipt({
+          name,
+          phone: phoneFromLink || phoneFromMeta,
+          amount: Number(amtInput),
+          ref: (refInput || "N/A").trim(),
+          purpose: "KaamNear Partner Payout",
+          method: upi && upi !== "Not" ? `Direct UPI (${upi})` : "Direct UPI"
+        });
+      });
+      actions.appendChild(btn);
+    });
+  }
+
+  function runEnhancers() {
+    enhanceWalletPhoneInput();
+    enhanceAdminQuickPay();
+    enhanceAdminBookings();
+    enhanceAdminPartners();
+  }
+
+  const obs = new MutationObserver(() => runEnhancers());
+  obs.observe(document.body, { childList: true, subtree: true });
+  setInterval(runEnhancers, 1200);
+})();
+// KAAMNEAR_PAID_RECEIPT_WA_END
