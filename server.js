@@ -354,6 +354,13 @@ app.post("/api/request-withdraw-email", async (req, res) => {
       ? `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(waMsg)}`
       : "";
 
+        const upiQrUrl = upiPayLink
+      ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=${encodeURIComponent(upiPayLink)}`
+      : "";
+    const qrBlockHtml = upiQrUrl
+      ? `<div style="margin-top:14px;text-align:center;background:#fff;padding:12px;border:1px solid #e2e8f0;border-radius:10px"><img src="${upiQrUrl}" alt="Scan to Pay" width="180" height="180" style="display:block;margin:0 auto 6px" /><div style="font-size:12px;color:#475569">Laptop se seedha PhonePe / GPay / Paytm se scan karein</div></div>`
+      : "";
+
     const destHtml = mode === "bank"
       ? `<b>Bank Account:</b> ${accountNumber}<br><b>IFSC:</b> ${ifsc}`
       : `<b>UPI ID:</b> ${upiId}`;
@@ -369,7 +376,7 @@ app.post("/api/request-withdraw-email", async (req, res) => {
           <b>Amount:</b> <span style="font-size:16px;color:#15803d;font-weight:bold">₹${amt}</span><br>
           ${destHtml}
         </div>
-        <div style="margin-top:16px">
+        ${qrBlockHtml}`r`n        `<div style="margin-top:16px">
           ${upiPayLink ? `<a href="${upiPayLink}" style="display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold;margin-right:8px">⚡ 1-Click UPI Pay (₹${amt})</a>` : ""}
           ${waConfirmLink ? `<a href="${waConfirmLink}" style="display:inline-block;background:#16a34a;color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px;font-weight:bold">💬 WhatsApp Partner (Paid)</a>` : ""}
         </div>
