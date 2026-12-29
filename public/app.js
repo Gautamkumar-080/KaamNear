@@ -62,7 +62,9 @@ let auth = null;
 let db = null;
 let googleProvider = null;
 let currentUser = null;
+let userProfile = null;
 let isAdmin = false;
+let isPartner = false;
 let registerMode = false;
 let selectedProvider = null;
 let searchResults = [];
@@ -84,6 +86,26 @@ function escapeHTML(value) {
     '"': "&quot;",
     "'": "&#39;"
   })[char]);
+}
+
+function getProfileCacheKey(uid) {
+  return `kaamnear_profile_${uid}`;
+}
+
+function readLocalProfile(uid) {
+  try {
+    return JSON.parse(localStorage.getItem(getProfileCacheKey(uid)) || "null");
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalProfile(uid, data) {
+  try {
+    localStorage.setItem(getProfileCacheKey(uid), JSON.stringify(data));
+  } catch (err) {
+    console.warn("Local profile cache failed:", err);
+  }
 }
 
 function getSavedIds() {
@@ -135,6 +157,20 @@ function getAvgRating(provider) {
   return count > 0 ? sum / count : 0;
 }
 
+function getEffectiveName() {
+  return (
+    userProfile?.name ||
+    currentUser?.displayName ||
+    currentUser?.email ||
+    "User"
+  );
+}
+
+function getEffectivePhoto() {
+  if (userProfile && userProfile.photoRemoved) return "";
+  return userProfile?.photoData || currentUser?.photoURL || "";
+}
+
 function notify(message) {
   const toast = $("toast");
   toast.textContent = message;
@@ -184,7 +220,7 @@ function showPage(page) {
     }
   }
 
-  if (["provider", "orders"].includes(page) && !currentUser) {
+  if (["provider", "orders", "profile"].includes(page) && !currentUser) {
     nextPage = page;
     page = "auth";
   }
@@ -200,6 +236,7 @@ function showPage(page) {
 
   if (page === "provider" && currentUser) loadProviderProfile();
   if (page === "orders" && currentUser) loadMyBookings();
+  if (page === "profile" && currentUser) renderProfilePage();
   if (page === "admin" && isAdmin) loadAdminDashboard();
 
   window.scrollTo(0, 0);
@@ -212,11 +249,12 @@ function updateHeader() {
   $("userChip").classList.toggle("hidden", !currentUser);
 
   if (currentUser) {
-    const label = currentUser.displayName || currentUser.email || "User";
+    const label = getEffectiveName();
+    const photo = getEffectivePhoto();
     $("userLabel").textContent = label;
 
-    if (currentUser.photoURL) {
-      $("userAvatar").src = currentUser.photoURL;
+    if (photo) {
+      $("userAvatar").src = photo;
       $("userAvatar").classList.remove("hidden");
       $("userInitial").classList.add("hidden");
     } else {
@@ -230,7 +268,251 @@ function updateHeader() {
 }
 
 // ==================================
-// 2. RAZORPAY PAYMENT HELPER
+// 2. USER PROFILE & PHOTO COMPRESSION
+// ==================================
+
+function compressImageToDataUrl(file, size = 240, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) {
+      reject(new Error("Please select a valid image file (JPG/PNG/WebP)."));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Photo read nahi ho payi."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Invalid image file."));
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+
+        // Center square crop
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function loadUserProfileData(user) {
+  const localData = readLocalProfile(user.uid) || {};
+  let remoteData = {};
+
+  try {
+    const snap = await getDoc(doc(db, "users", user.uid));
+    if (snap.exists()) {
+      remoteData = snap.data();
+    }
+  } catch (err) {
+    console.warn("Firestore users profile read fallback to local:", err);
+  }
+
+  userProfile = {
+    name: remoteData.name || localData.name || user.displayName || "",
+    phone: remoteData.phone || localData.phone || "",
+    city: remoteData.city || localData.city || "",
+    pincode: remoteData.pincode || localData.pincode || "",
+    address: remoteData.address || localData.address || "",
+    bio: remoteData.bio || localData.bio || "",
+    photoData: remoteData.photoData || localData.photoData || "",
+    photoRemoved: Boolean(remoteData.photoRemoved ?? localData.photoRemoved ?? false)
+  };
+
+  writeLocalProfile(user.uid, userProfile);
+}
+
+async function persistUserProfile(updates) {
+  if (!currentUser) return false;
+
+  userProfile = { ...(userProfile || {}), ...updates };
+  writeLocalProfile(currentUser.uid, userProfile);
+
+  let syncedToCloud = false;
+  try {
+    await setDoc(
+      doc(db, "users", currentUser.uid),
+      {
+        ...userProfile,
+        email: currentUser.email || "",
+        updatedAt: serverTimestamp()
+      },
+      { merge: true }
+    );
+    syncedToCloud = true;
+  } catch (err) {
+    console.warn("Firestore users write skipped (check rules):", err);
+  }
+
+  // Sync photo to provider card if user is also a partner
+  if (isPartner && ("photoData" in updates || "photoRemoved" in updates)) {
+    try {
+      await updateDoc(doc(db, "providers", currentUser.uid), {
+        photoData: getEffectivePhoto()
+      });
+    } catch (err) {
+      console.warn("Provider photo sync skipped:", err);
+    }
+  }
+
+  updateHeader();
+  return syncedToCloud;
+}
+
+async function renderProfilePage() {
+  if (!currentUser) return;
+
+  const name = getEffectiveName();
+  const photo = getEffectivePhoto();
+
+  $("profileDisplayName").textContent = name;
+  $("profileEmailText").textContent = currentUser.email || "";
+
+  const roleText = isAdmin
+    ? "Admin"
+    : isPartner
+      ? "Verified Partner"
+      : "Customer";
+  $("profileRoleBadge").textContent = roleText;
+
+  if (photo) {
+    $("profilePhotoPreview").src = photo;
+    $("profilePhotoPreview").classList.remove("hidden");
+    $("profileBigInitial").classList.add("hidden");
+    $("removePhotoBtn").classList.remove("hidden");
+  } else {
+    $("profilePhotoPreview").classList.add("hidden");
+    $("profileBigInitial").classList.remove("hidden");
+    $("profileBigInitial").textContent = name.trim().charAt(0).toUpperCase() || "U";
+    $("removePhotoBtn").classList.add("hidden");
+  }
+
+  $("profName").value = userProfile?.name || currentUser.displayName || "";
+  $("profPhone").value = userProfile?.phone || "";
+  $("profCity").value = userProfile?.city || "";
+  $("profPincode").value = userProfile?.pincode || "";
+  $("profAddress").value = userProfile?.address || "";
+  $("profBio").value = userProfile?.bio || "";
+
+  $("statSaved").textContent = String(getSavedIds().length);
+
+  // Load quick booking stats
+  try {
+    const snap = await getDocs(query(
+      collection(db, "bookings"),
+      where("customerId", "==", currentUser.uid),
+      limit(50)
+    ));
+    const list = snap.docs.map(d => d.data());
+    $("statBookings").textContent = String(list.length);
+    $("statPaid").textContent = String(list.filter(b => b.paymentStatus === "paid").length);
+  } catch (err) {
+    console.warn("Profile stats load skipped:", err);
+  }
+}
+
+$("photoInput")?.addEventListener("change", async event => {
+  const file = event.target.files?.[0];
+  if (!file || !currentUser) return;
+
+  try {
+    notify("Photo upload ho rahi hai...");
+    const photoData = await compressImageToDataUrl(file);
+    const cloudSaved = await persistUserProfile({
+      photoData,
+      photoRemoved: false
+    });
+    await renderProfilePage();
+    notify(
+      cloudSaved
+        ? "Profile photo update ho gayi!"
+        : "Profile photo save ho gayi (local device par)!"
+    );
+  } catch (error) {
+    handleError(error);
+  } finally {
+    event.target.value = "";
+  }
+});
+
+$("removePhotoBtn")?.addEventListener("click", async () => {
+  if (!currentUser) return;
+  await persistUserProfile({ photoData: "", photoRemoved: true });
+  await renderProfilePage();
+  notify("Profile photo hata di gayi.");
+});
+
+$("copyUidBtn")?.addEventListener("click", async () => {
+  if (!currentUser) return;
+  try {
+    await navigator.clipboard.writeText(currentUser.uid);
+    notify("User ID copy ho gayi!");
+  } catch {
+    notify(`Your UID: ${currentUser.uid}`);
+  }
+});
+
+$("profileResetPwdBtn")?.addEventListener("click", async () => {
+  if (!currentUser?.email) return;
+  try {
+    await sendPasswordResetEmail(auth, currentUser.email);
+    notify("Password reset link aapke email par bhej diya gaya hai.");
+  } catch (error) {
+    handleError(error);
+  }
+});
+
+$("profileForm")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!currentUser) return;
+
+  const btn = $("saveProfileBtn");
+  btn.disabled = true;
+
+  const name = $("profName").value.trim();
+  const phone = $("profPhone").value.trim();
+  const city = $("profCity").value.trim();
+  const pincode = $("profPincode").value.trim();
+  const address = $("profAddress").value.trim();
+  const bio = $("profBio").value.trim();
+
+  try {
+    if (name && name !== currentUser.displayName) {
+      await updateProfile(currentUser, { displayName: name });
+    }
+
+    const cloudSaved = await persistUserProfile({
+      name,
+      phone,
+      city,
+      pincode,
+      address,
+      bio
+    });
+
+    await renderProfilePage();
+    notify(
+      cloudSaved
+        ? "Profile successfully save ho gayi!"
+        : "Profile device par save ho gayi!"
+    );
+  } catch (error) {
+    handleError(error);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ==================================
+// 3. RAZORPAY PAYMENT HELPER
 // ==================================
 
 async function payWithRazorpay({
@@ -343,7 +625,7 @@ async function payWithRazorpay({
 }
 
 // ==================================
-// 3. PRINTABLE PAYMENT RECEIPT
+// 4. PRINTABLE PAYMENT RECEIPT
 // ==================================
 
 function printReceipt(job) {
@@ -392,7 +674,7 @@ function printReceipt(job) {
 }
 
 // ==================================
-// 4. INITIALIZE FIREBASE
+// 5. INITIALIZE FIREBASE
 // ==================================
 
 if (ready) {
@@ -405,14 +687,22 @@ if (ready) {
 
   onAuthStateChanged(auth, async user => {
     currentUser = user;
+    userProfile = null;
     isAdmin = false;
+    isPartner = false;
 
     if (user) {
+      await loadUserProfileData(user);
+
       try {
-        const adminDoc = await getDoc(doc(db, "admins", user.uid));
+        const [adminDoc, partnerDoc] = await Promise.all([
+          getDoc(doc(db, "admins", user.uid)),
+          getDoc(doc(db, "providers", user.uid))
+        ]);
         isAdmin = adminDoc.exists() && adminDoc.data().active === true;
+        isPartner = partnerDoc.exists() && partnerDoc.data().status === "approved";
       } catch (error) {
-        console.error("Admin authorization check:", error);
+        console.error("Role check error:", error);
       }
     }
 
@@ -424,8 +714,10 @@ if (ready) {
       showPage(target);
     } else if (user && currentPage === "auth") {
       showPage("home");
-    } else if (!user && ["admin", "orders", "provider"].includes(currentPage)) {
+    } else if (!user && ["admin", "orders", "provider", "profile"].includes(currentPage)) {
       showPage("auth");
+    } else if (user && currentPage === "profile") {
+      renderProfilePage();
     }
   });
 
@@ -436,7 +728,7 @@ if (ready) {
 }
 
 // ==================================
-// 5. NAVIGATION & PRO AUTH (GOOGLE + EMAIL + RESET)
+// 6. NAVIGATION & PRO AUTH
 // ==================================
 
 document.querySelectorAll("[data-page]").forEach(button => {
@@ -458,7 +750,9 @@ $("logoutBtn").addEventListener("click", async () => {
     nextPage = "home";
     await signOut(auth);
     currentUser = null;
+    userProfile = null;
     isAdmin = false;
+    isPartner = false;
     updateHeader();
     showPage("home");
     notify("Logout successful.");
@@ -552,7 +846,7 @@ $("authForm").addEventListener("submit", async event => {
 
       await updateProfile(credential.user, { displayName: name });
       currentUser = credential.user;
-      updateHeader();
+      await persistUserProfile({ name });
 
       notify("Account created successfully.");
     } else {
@@ -569,7 +863,7 @@ $("authForm").addEventListener("submit", async event => {
 });
 
 // ==================================
-// 6. NEAR ME GPS + SEARCH + SAVED FILTER
+// 7. NEAR ME GPS + SEARCH + QUICK FILTER
 // ==================================
 
 $("detectLocBtn")?.addEventListener("click", () => {
@@ -619,6 +913,10 @@ $("detectLocBtn")?.addEventListener("click", () => {
 $("savedFilterBtn")?.addEventListener("click", () => {
   savedOnlyMode = !savedOnlyMode;
   updateSavedButton();
+  renderProviders();
+});
+
+$("quickKeyword")?.addEventListener("input", () => {
   renderProviders();
 });
 
@@ -684,11 +982,19 @@ async function searchProviders() {
 
 function renderProviders() {
   const sortMode = $("sortProviders")?.value || "default";
+  const keyword = ($("quickKeyword")?.value || "").trim().toLowerCase();
   const savedIds = getSavedIds();
   let list = [...searchResults];
 
   if (savedOnlyMode) {
     list = list.filter(p => savedIds.includes(p.id));
+  }
+
+  if (keyword) {
+    list = list.filter(p => {
+      const hay = `${p.name} ${p.category} ${p.city} ${p.description}`.toLowerCase();
+      return hay.includes(keyword);
+    });
   }
 
   if (sortMode === "priceAsc") {
@@ -723,6 +1029,10 @@ function renderProviders() {
       `Namaste ${p.name}, mujhe KaamNear par ${p.category} service chahiye.`
     );
 
+    const avatarHtml = p.photoData
+      ? `<img class="providerThumb" src="${p.photoData}" alt="${escapeHTML(p.name)}">`
+      : `<span class="providerThumbFallback">${escapeHTML((p.name || "P").charAt(0).toUpperCase())}</span>`;
+
     const contactRow = phone10 ? `
       <div class="cardActions">
         <a class="btn small outline linkBtn" href="tel:+91${phone10}">📞 Call</a>
@@ -734,7 +1044,13 @@ function renderProviders() {
     return `
       <article class="card">
         <div class="cardTop">
-          <h3>${escapeHTML(p.name)}</h3>
+          <div class="providerIdentity">
+            ${avatarHtml}
+            <div>
+              <h3>${escapeHTML(p.name)}</h3>
+              <p class="muted" style="margin:0">${escapeHTML(p.category)}</p>
+            </div>
+          </div>
           <div class="topRight">
             <span class="ratingPill">${ratingText}</span>
             <button class="favBtn" type="button" data-fav="${escapeHTML(p.id)}" title="Save Partner">
@@ -742,7 +1058,6 @@ function renderProviders() {
             </button>
           </div>
         </div>
-        <p class="muted">${escapeHTML(p.category)}</p>
         <p>📍 ${escapeHTML(p.city)}, ${escapeHTML(p.state)} (${escapeHTML(p.pincode)})</p>
         <p>${escapeHTML(p.description)}</p>
         <p class="price">From ₹${escapeHTML(p.price)}</p>
@@ -758,7 +1073,7 @@ function renderProviders() {
 }
 
 // ==================================
-// 7. PROVIDER REGISTRATION
+// 8. PROVIDER REGISTRATION
 // ==================================
 
 $("providerForm").addEventListener("submit", async event => {
@@ -785,6 +1100,7 @@ $("providerForm").addEventListener("submit", async event => {
     upiId: String(form.get("upiId") || "").trim(),
     price: Number(form.get("price")),
     description: String(form.get("description")).trim(),
+    photoData: getEffectivePhoto(),
     ratingSum: 0,
     ratingCount: 0,
     status: "pending",
@@ -827,6 +1143,13 @@ async function loadProviderProfile() {
       $("providerForm").classList.remove("hidden");
       $("providerStatus").textContent = "Register to become a provider.";
       $("providerJobs").textContent = "No jobs yet.";
+
+      // Auto-fill from user profile if available
+      const pf = $("providerForm").elements;
+      if (!pf.name.value && userProfile?.name) pf.name.value = userProfile.name;
+      if (!pf.city.value && userProfile?.city) pf.city.value = userProfile.city;
+      if (!pf.pincode.value && userProfile?.pincode) pf.pincode.value = userProfile.pincode;
+      if (!pf.phone.value && userProfile?.phone) pf.phone.value = userProfile.phone;
       return;
     }
 
@@ -868,7 +1191,7 @@ async function loadProviderJobs() {
 }
 
 // ==================================
-// 8. CUSTOMER BOOKING & PAYMENT
+// 9. CUSTOMER BOOKING & PAYMENT
 // ==================================
 
 function openBooking(providerId) {
@@ -890,8 +1213,10 @@ function openBooking(providerId) {
     `Service Charge: ₹${selectedProvider.price}`;
 
   $("bookingForm").reset();
-  $("bookingForm").elements.customerName.value =
-    currentUser.displayName || "";
+  const bf = $("bookingForm").elements;
+  bf.customerName.value = getEffectiveName();
+  if (userProfile?.phone) bf.phone.value = userProfile.phone;
+  if (userProfile?.address) bf.address.value = userProfile.address;
 
   const now = new Date();
   const today = [
@@ -984,8 +1309,25 @@ $("bookingForm").addEventListener("submit", async event => {
   }
 });
 
+function renderStatusStepper(status) {
+  if (status === "cancelled") {
+    return `<div class="statusStepper cancelled">❌ Booking Cancelled</div>`;
+  }
+  const s1 = ["requested", "accepted", "completed"].includes(status) ? "done" : "";
+  const s2 = ["accepted", "completed"].includes(status) ? "done" : "";
+  const s3 = status === "completed" ? "done" : "";
+
+  return `
+    <div class="statusStepper">
+      <span class="step ${s1}">1. Requested</span>
+      <span class="stepLine ${s2}"></span>
+      <span class="step ${s2}">2. Accepted</span>
+      <span class="stepLine ${s3}"></span>
+      <span class="step ${s3}">3. Completed</span>
+    </div>`;
+}
+
 function bookingCard(job, forProvider = false, forAdmin = false) {
-  const status = escapeHTML(job.status);
   const payStatus = job.paymentStatus === "paid" ? "paid" : "pending";
   const amount = Number(job.priceEstimate) || 0;
   let actions = "";
@@ -1067,6 +1409,7 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
   return `
     <article class="card">
       <h3>${escapeHTML(job.service)}</h3>
+      ${renderStatusStepper(job.status)}
       <p>Provider: ${escapeHTML(job.providerName)}</p>
       <p>Customer: ${escapeHTML(job.customerName)}</p>
       <p>Date: ${escapeHTML(job.date)}</p>
@@ -1082,7 +1425,6 @@ function bookingCard(job, forProvider = false, forAdmin = false) {
       </p>
       ${job.paymentId ? `<p class="muted">Txn ID: ${escapeHTML(job.paymentId)}</p>` : ""}
       ${job.providerUpiId && (forAdmin || !forProvider) ? `<p class="muted">Partner UPI: ${escapeHTML(job.providerUpiId)}</p>` : ""}
-      <p><strong>Status: ${status}</strong></p>
       ${ratingBox}
       <div class="cardActions">${actions}</div>
     </article>`;
@@ -1120,7 +1462,7 @@ async function loadMyBookings() {
 }
 
 // ==================================
-// 9. PRIVATE ADMIN DASHBOARD
+// 10. PRIVATE ADMIN DASHBOARD
 // ==================================
 
 async function loadAdminDashboard() {
@@ -1212,7 +1554,7 @@ async function loadAdminDashboard() {
 }
 
 // ==================================
-// 10. GLOBAL CLICK HANDLERS
+// 11. GLOBAL CLICK HANDLERS
 // ==================================
 
 document.addEventListener("click", async event => {

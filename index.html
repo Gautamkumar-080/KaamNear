@@ -24,16 +24,17 @@
             <button data-page="home">Home</button>
             <button data-page="provider">Become a Partner</button>
             <button data-page="orders">My Bookings</button>
+            <button data-page="profile">Profile</button>
             <button id="adminNav" data-page="admin" class="hidden">Admin Panel</button>
         </nav>
 
         <div class="account">
             <button id="themeToggle" class="iconBtn" type="button" title="Toggle Dark Mode">🌙</button>
-            <div id="userChip" class="userChip hidden">
+            <button id="userChip" class="userChip hidden" type="button" data-page="profile" title="Open My Profile">
                 <img id="userAvatar" class="avatar hidden" alt="User">
                 <span id="userInitial" class="avatarFallback">U</span>
                 <span id="userLabel"></span>
-            </div>
+            </button>
             <button id="loginBtn" class="btn small">Login</button>
             <button id="logoutBtn" class="btn small outline hidden">Logout</button>
         </div>
@@ -89,6 +90,7 @@
                         <p id="searchInfo">Search your city to find professionals.</p>
                     </div>
                     <div class="filterBar">
+                        <input id="quickKeyword" class="quickFilterInput" type="search" placeholder="Filter by name / skill...">
                         <button id="savedFilterBtn" class="btn small outline" type="button">🤍 Saved (0)</button>
                         <select id="sortProviders" class="sortSelect" aria-label="Sort professionals">
                             <option value="default">Sort: Default</option>
@@ -107,21 +109,19 @@
         <section id="authPage" class="page hidden">
             <div class="authWrap">
                 <div class="authShell">
-                    <!-- Left Brand Panel -->
                     <div class="authVisual">
                         <div class="authBadge">✨ Trusted Local Network</div>
                         <h2>KaamNear mein aapka swagat hai</h2>
-                        <p>Ek hi account se verified professionals book karo, safe Razorpay payment karo ya Partner bankar kamai shuru karo.</p>
+                        <p>Ek hi account se verified professionals book karo, apna profile &amp; photo set karo, safe Razorpay payment karo ya Partner bankar kamai shuru karo.</p>
 
                         <ul class="authPerks">
                             <li><span>⚡</span> 1-Click Google Sign-In</li>
-                            <li><span>🛡️</span> Verified Partners &amp; Live Tracking</li>
+                            <li><span>👤</span> Custom Profile &amp; Photo Upload</li>
                             <li><span>💳</span> Instant Razorpay &amp; Direct UPI Pay</li>
-                            <li><span>🧾</span> Digital Payment Receipts</li>
+                            <li><span>🧾</span> Digital Receipts &amp; Live Tracking</li>
                         </ul>
                     </div>
 
-                    <!-- Right Form Panel -->
                     <div class="authPanel">
                         <div class="authTabs" role="tablist">
                             <button id="tabLogin" class="authTab active" type="button">Login</button>
@@ -166,6 +166,79 @@
                                 Login
                             </button>
                         </form>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- MY PROFILE PAGE -->
+        <section id="profilePage" class="page hidden">
+            <div class="container narrow">
+                <div class="profileHero">
+                    <div class="avatarEditor">
+                        <img id="profilePhotoPreview" class="profileBigAvatar hidden" alt="Profile Photo">
+                        <div id="profileBigInitial" class="profileBigFallback">U</div>
+                        <label for="photoInput" class="cameraBadge" title="Change Profile Photo">📷</label>
+                        <input id="photoInput" type="file" accept="image/*" class="hidden">
+                    </div>
+
+                    <div class="profileMeta">
+                        <div class="profileNameRow">
+                            <h1 id="profileDisplayName">Your Profile</h1>
+                            <span id="profileRoleBadge" class="roleBadge">Customer</span>
+                        </div>
+                        <p id="profileEmailText" class="muted"></p>
+
+                        <div class="cardActions">
+                            <label for="photoInput" class="btn small">📸 Upload Photo</label>
+                            <button id="removePhotoBtn" class="btn small outline hidden" type="button">Remove Photo</button>
+                            <button id="copyUidBtn" class="btn small outline" type="button">📋 Copy User ID</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="profileStats" class="stats profileStatsRow">
+                    <div class="stat"><strong id="statBookings">0</strong>Total Bookings</div>
+                    <div class="stat"><strong id="statPaid">0</strong>Paid Orders</div>
+                    <div class="stat"><strong id="statSaved">0</strong>Saved Partners</div>
+                </div>
+
+                <form id="profileForm" class="formCard">
+                    <h2>Edit Profile Details</h2>
+                    <p class="muted">Yahan detail save karne par service booking aur partner form auto-fill ho jayega.</p>
+
+                    <label>Full Name</label>
+                    <input id="profName" name="name" required maxlength="80" placeholder="Apna naam">
+
+                    <div class="twoCol">
+                        <div>
+                            <label>Mobile Number</label>
+                            <input id="profPhone" name="phone" pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" placeholder="10-digit mobile">
+                        </div>
+                        <div>
+                            <label>Pincode</label>
+                            <input id="profPincode" name="pincode" pattern="[0-9]{6}" maxlength="6" inputmode="numeric" placeholder="6-digit pincode">
+                        </div>
+                    </div>
+
+                    <label>City</label>
+                    <input id="profCity" name="city" maxlength="60" placeholder="Mumbai / Boisar / Pune">
+
+                    <label>Default Service Address</label>
+                    <textarea id="profAddress" name="address" rows="3" maxlength="250" placeholder="Ghar ya dukan ka poora pata"></textarea>
+
+                    <label>About / Bio (Optional)</label>
+                    <textarea id="profBio" name="bio" rows="2" maxlength="200" placeholder="Apne baare mein chhota intro"></textarea>
+
+                    <button id="saveProfileBtn" class="btn full" type="submit">Save Profile</button>
+                </form>
+
+                <div class="card profileQuickCard">
+                    <h3>Account &amp; Security</h3>
+                    <div class="cardActions">
+                        <button id="profileResetPwdBtn" class="btn small outline" type="button">🔑 Reset Password via Email</button>
+                        <button class="btn small outline" type="button" data-page="orders">📦 My Bookings</button>
+                        <button class="btn small outline" type="button" data-page="provider">🛠️ Partner Dashboard</button>
                     </div>
                 </div>
             </div>
