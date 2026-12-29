@@ -5132,3 +5132,353 @@ document.addEventListener("click", async event => {
   setTimeout(injectDirectUpiButtons, 800);
 })();
 // KAAMNEAR_DIRECT_UPI_PRIMARY_END
+
+// KAAMNEAR_ADMIN_SUPER_PANEL_START
+(() => {
+  const ADMIN_EMAILS = [
+    "uttampandit9860279942@gmail.com",
+    "uttampandit0643@gmail.com"
+  ];
+
+  function isAdminUser() {
+    const email = String(window.currentUser?.email || (typeof currentUser !== "undefined" ? currentUser?.email : "") || "").toLowerCase().trim();
+    return ADMIN_EMAILS.includes(email);
+  }
+
+  function ensureAdminModal() {
+    if (document.getElementById("knAdminModal")) return;
+    const modal = document.createElement("div");
+    modal.id = "knAdminModal";
+    modal.className = "knAdminOverlay hidden";
+    modal.innerHTML = `
+      <div class="knAdminShell">
+        <div class="knAdminTop">
+          <div>
+            <span class="roleBadge">Full Control • Admin Command Center</span>
+            <h2 style="margin:4px 0 0">🛡️ KaamNear Admin Panel</h2>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button type="button" id="knAdminRefreshBtn" class="btn small outline">🔄 Refresh</button>
+            <button type="button" id="knAdminCloseBtn" class="knAdminClose">✕</button>
+          </div>
+        </div>
+
+        <div class="knAdminStats" id="knAdminStats">
+          <div class="knStatBox"><small>Online Revenue</small><strong id="admRev">₹0</strong></div>
+          <div class="knStatBox"><small>Admin Commission (<span id="admCommLabel">10</span>%)</small><strong id="admComm" style="color:#15803d">₹0</strong></div>
+          <div class="knStatBox"><small>Total Bookings</small><strong id="admBookCount">0</strong></div>
+          <div class="knStatBox"><small>Total Partners</small><strong id="admPartCount">0</strong></div>
+        </div>
+
+        <div class="knAdminTabs">
+          <button type="button" class="knTabBtn active" data-tab="bookings">📋 Bookings</button>
+          <button type="button" class="knTabBtn" data-tab="partners">👷 Partners</button>
+          <button type="button" class="knTabBtn" data-tab="payout">💸 Quick QR Pay</button>
+          <button type="button" class="knTabBtn" data-tab="settings">⚙️ Controls</button>
+        </div>
+
+        <div class="knAdminBody">
+          <!-- Bookings Tab -->
+          <div class="knTabPane active" id="knTab-bookings">
+            <div class="knToolbar">
+              <select id="admBookingFilter">
+                <option value="all">All Bookings</option>
+                <option value="paid">Paid Only</option>
+                <option value="unpaid">Unpaid Only</option>
+              </select>
+              <button type="button" id="admExportBookingsBtn" class="btn small outline">⬇ Export Bookings CSV</button>
+            </div>
+            <div id="admBookingsList" class="knAdminList">Loading bookings...</div>
+          </div>
+
+          <!-- Partners Tab -->
+          <div class="knTabPane" id="knTab-partners">
+            <div class="knToolbar">
+              <input type="text" id="admPartnerSearch" placeholder="नाम, फोन या कैटेगरी से खोजें..." />
+              <button type="button" id="admExportPartnersBtn" class="btn small outline">⬇ Export Partners CSV</button>
+            </div>
+            <div id="admPartnersList" class="knAdminList">Loading partners...</div>
+          </div>
+
+          <!-- Quick QR Payout Tab (Laptop Friendly) -->
+          <div class="knTabPane" id="knTab-payout">
+            <div class="knQuickPayGrid">
+              <div class="knQuickPayForm">
+                <h4 style="margin:0 0 10px">लैपटॉप से तुरंत पार्टनर को पेमेंट करें</h4>
+                <input type="text" id="admPayName" placeholder="Partner Name (जैसे: Rahul Electrician)" />
+                <input type="text" id="admPayUpi" placeholder="Partner UPI ID (जैसे: name@okaxis)" />
+                <input type="number" id="admPayAmt" placeholder="Amount (₹)" min="1" />
+                <button type="button" id="admGenQrBtn" class="btn" style="width:100%">⚡ Generate Instant QR</button>
+              </div>
+              <div class="knQuickPayQr" id="admQrPreview">
+                <p class="muted">UPI ID और रकम डालकर QR कोड जनरेट करें, फिर अपने फोन से स्कैन करके पेमेंट करें।</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Controls & Broadcast Tab -->
+          <div class="knTabPane" id="knTab-settings">
+            <div class="knControlCard">
+              <h4>💰 Platform Commission (%)</h4>
+              <div style="display:flex;gap:8px;align-items:center">
+                <input type="number" id="admCommInput" min="0" max="50" value="10" style="max-width:100px" />
+                <button type="button" id="admSaveCommBtn" class="btn small">Save Commission</button>
+              </div>
+            </div>
+            <div class="knControlCard" style="margin-top:12px">
+              <h4>📢 Live Website Announcement Banner</h4>
+              <input type="text" id="admBannerInput" placeholder="जैसे: ⚡ ऑफर: आज हर बुकिंग पर इंस्टेंट सर्विस!" />
+              <div style="display:flex;gap:8px;margin-top:8px">
+                <button type="button" id="admPublishBannerBtn" class="btn small">Publish Banner</button>
+                <button type="button" id="admClearBannerBtn" class="btn small outline">Remove Banner</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    document.getElementById("knAdminCloseBtn")?.addEventListener("click", () => modal.classList.add("hidden"));
+    modal.addEventListener("click", e => { if (e.target === modal) modal.classList.add("hidden"); });
+
+    modal.querySelectorAll(".knTabBtn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        modal.querySelectorAll(".knTabBtn").forEach(b => b.classList.remove("active"));
+        modal.querySelectorAll(".knTabPane").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`knTab-${btn.dataset.tab}`)?.classList.add("active");
+      });
+    });
+
+    document.getElementById("knAdminRefreshBtn")?.addEventListener("click", loadAdminDashboardData);
+    document.getElementById("admBookingFilter")?.addEventListener("change", renderAdminBookings);
+    document.getElementById("admPartnerSearch")?.addEventListener("input", renderAdminPartners);
+
+    document.getElementById("admGenQrBtn")?.addEventListener("click", () => {
+      const name = (document.getElementById("admPayName")?.value || "KaamNear Partner").trim();
+      const upi = (document.getElementById("admPayUpi")?.value || "").trim();
+      const amt = Number(document.getElementById("admPayAmt")?.value || 0);
+      if (!upi.includes("@") || amt <= 0) {
+        if (typeof notify === "function") notify("सही UPI ID और रकम डालें।");
+        return;
+      }
+      const uri = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(name)}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent("KaamNear Payout")}`;
+      const qr = `https://api.qrserver.com/v1/create-qr-code/?size=210x210&margin=6&data=${encodeURIComponent(uri)}`;
+      document.getElementById("admQrPreview").innerHTML = `
+        <img src="${qr}" width="190" height="190" alt="Payout QR" style="border-radius:10px;border:1px solid #e2e8f0" />
+        <div style="margin-top:8px;font-weight:700;color:#15803d">Pay ₹${amt} to ${name}</div>
+        <div style="font-size:12px;color:#64748b">${upi}</div>
+      `;
+    });
+
+    document.getElementById("admSaveCommBtn")?.addEventListener("click", () => {
+      const val = Math.max(0, Math.min(50, Number(document.getElementById("admCommInput")?.value || 10)));
+      localStorage.setItem("kn_admin_comm_pct", String(val));
+      document.getElementById("admCommLabel").textContent = String(val);
+      updateAdminStats();
+      if (typeof notify === "function") notify(`✅ प्लेटफॉर्म कमीशन ${val}% सेट हो गया!`);
+    });
+
+    document.getElementById("admPublishBannerBtn")?.addEventListener("click", () => {
+      const msg = (document.getElementById("admBannerInput")?.value || "").trim();
+      if (!msg) return;
+      localStorage.setItem("kn_live_banner", msg);
+      applyLiveBanner();
+      if (typeof notify === "function") notify("📢 लाइव बैनर वेबसाइट पर लग गया!");
+    });
+
+    document.getElementById("admClearBannerBtn")?.addEventListener("click", () => {
+      localStorage.removeItem("kn_live_banner");
+      applyLiveBanner();
+      if (typeof notify === "function") notify("बैनर हटा दिया गया।");
+    });
+
+    document.getElementById("admExportBookingsBtn")?.addEventListener("click", () => {
+      exportCsv("KaamNear_All_Bookings.csv",
+        [["Booking ID", "Service", "Customer", "Amount", "Payment Status", "Job Status"]],
+        adminBookingsCache.map(b => [b.id, b.serviceName || b.category || "", b.customerName || "", b.priceEstimate || b.paidAmount || 0, b.paymentStatus || "unpaid", b.status || "pending"])
+      );
+    });
+
+    document.getElementById("admExportPartnersBtn")?.addEventListener("click", () => {
+      exportCsv("KaamNear_All_Partners.csv",
+        [["Partner ID", "Name", "Category", "Phone", "City", "Verified", "Blocked"]],
+        adminPartnersCache.map(p => [p.id, p.name || "", p.category || "", p.phone || "", p.city || "", p.verified ? "Yes" : "No", p.blocked ? "Yes" : "No"])
+      );
+    });
+  }
+
+  let adminBookingsCache = [];
+  let adminPartnersCache = [];
+
+  function exportCsv(filename, headers, rows) {
+    const csv = [...headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function applyLiveBanner() {
+    const msg = localStorage.getItem("kn_live_banner");
+    let bar = document.getElementById("knGlobalBannerBar");
+    if (!msg) {
+      bar?.remove();
+      return;
+    }
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "knGlobalBannerBar";
+      bar.className = "knGlobalBannerBar";
+      document.body.prepend(bar);
+    }
+    bar.textContent = msg;
+  }
+
+  function updateAdminStats() {
+    const commPct = Number(localStorage.getItem("kn_admin_comm_pct") || 10);
+    const paidBookings = adminBookingsCache.filter(b => b.paymentStatus === "paid");
+    const revenue = paidBookings.reduce((s, b) => s + Number(b.paidAmount || b.priceEstimate || 0), 0);
+    const comm = Math.round((revenue * commPct) / 100);
+
+    document.getElementById("admRev").textContent = `₹${revenue.toLocaleString("en-IN")}`;
+    document.getElementById("admCommLabel").textContent = String(commPct);
+    document.getElementById("admComm").textContent = `₹${comm.toLocaleString("en-IN")}`;
+    document.getElementById("admBookCount").textContent = String(adminBookingsCache.length);
+    document.getElementById("admPartCount").textContent = String(adminPartnersCache.length);
+  }
+
+  function renderAdminBookings() {
+    const filter = document.getElementById("admBookingFilter")?.value || "all";
+    const listEl = document.getElementById("admBookingsList");
+    if (!listEl) return;
+
+    const filtered = adminBookingsCache.filter(b => {
+      if (filter === "paid") return b.paymentStatus === "paid";
+      if (filter === "unpaid") return b.paymentStatus !== "paid";
+      return true;
+    });
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<p class="muted">कोई बुकिंग नहीं मिली।</p>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.slice(0, 50).map(b => `
+      <div class="knAdminRow">
+        <div>
+          <strong>${b.serviceName || b.category || "Service"} — ₹${b.paidAmount || b.priceEstimate || 0}</strong>
+          <div class="muted" style="font-size:12px">Customer: ${b.customerName || "N/A"} • Status: <b>${b.status || "pending"}</b> • Pay: <b>${b.paymentStatus || "unpaid"}</b></div>
+        </div>
+        <div class="knRowActions">
+          ${b.paymentStatus !== "paid" ? `<button type="button" class="btn small" data-adm-act="markPaid" data-id="${b.id}">Mark Paid</button>` : ""}
+          ${b.status !== "completed" ? `<button type="button" class="btn small outline" data-adm-act="completeJob" data-id="${b.id}">Complete</button>` : ""}
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function renderAdminPartners() {
+    const q = (document.getElementById("admPartnerSearch")?.value || "").toLowerCase().trim();
+    const listEl = document.getElementById("admPartnersList");
+    if (!listEl) return;
+
+    const filtered = adminPartnersCache.filter(p =>
+      !q || `${p.name || ""} ${p.category || ""} ${p.phone || ""} ${p.city || ""}`.toLowerCase().includes(q)
+    );
+
+    if (!filtered.length) {
+      listEl.innerHTML = `<p class="muted">कोई पार्टनर नहीं मिला।</p>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.slice(0, 50).map(p => {
+      const phone10 = String(p.phone || "").replace(/\D/g, "").slice(-10);
+      return `
+      <div class="knAdminRow">
+        <div>
+          <strong>${p.name || "Partner"} (${p.category || "General"}) ${p.verified ? "✅" : ""} ${p.blocked ? "🚫" : ""}</strong>
+          <div class="muted" style="font-size:12px">Phone: ${p.phone || "N/A"} • City: ${p.city || "N/A"} • UPI: ${p.upiId || "Not set"}</div>
+        </div>
+        <div class="knRowActions">
+          <button type="button" class="btn small" data-adm-act="toggleVerify" data-id="${p.id}">${p.verified ? "Unverify" : "Verify"}</button>
+          <button type="button" class="btn small outline" data-adm-act="toggleBlock" data-id="${p.id}">${p.blocked ? "Unblock" : "Block"}</button>
+          ${phone10 ? `<a class="btn small outline" target="_blank" href="https://wa.me/91${phone10}">WhatsApp</a>` : ""}
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  async function loadAdminDashboardData() {
+    try {
+      if (typeof getDocs !== "function" || typeof collection !== "function" || typeof db === "undefined") return;
+      const [bSnap, pSnap] = await Promise.all([
+        getDocs(collection(db, "bookings")),
+        getDocs(collection(db, "providers"))
+      ]);
+      adminBookingsCache = bSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      adminPartnersCache = pSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      updateAdminStats();
+      renderAdminBookings();
+      renderAdminPartners();
+    } catch (err) {
+      if (typeof handleError === "function") handleError(err);
+    }
+  }
+
+  document.addEventListener("click", async e => {
+    const actBtn = e.target.closest("[data-adm-act]");
+    if (!actBtn) return;
+    const act = actBtn.dataset.admAct;
+    const id = actBtn.dataset.id;
+    if (!id || typeof updateDoc !== "function" || typeof doc !== "function") return;
+
+    actBtn.disabled = true;
+    try {
+      if (act === "markPaid") {
+        await updateDoc(doc(db, "bookings", id), { paymentStatus: "paid", paidAt: Date.now() });
+      } else if (act === "completeJob") {
+        await updateDoc(doc(db, "bookings", id), { status: "completed" });
+      } else if (act === "toggleVerify") {
+        const p = adminPartnersCache.find(x => x.id === id);
+        await updateDoc(doc(db, "providers", id), { verified: !(p && p.verified) });
+      } else if (act === "toggleBlock") {
+        const p = adminPartnersCache.find(x => x.id === id);
+        await updateDoc(doc(db, "providers", id), { blocked: !(p && p.blocked) });
+      }
+      if (typeof notify === "function") notify("✅ अपडेट सेव हो गया!");
+      await loadAdminDashboardData();
+    } catch (err) {
+      if (typeof handleError === "function") handleError(err);
+    } finally {
+      actBtn.disabled = false;
+    }
+  });
+
+  function injectAdminNavButton() {
+    if (!isAdminUser()) return;
+    if (document.getElementById("knOpenAdminBtn")) return;
+    const nav = document.querySelector(".nav") || document.querySelector("header");
+    if (!nav) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "knOpenAdminBtn";
+    btn.className = "btn small knAdminNavBtn";
+    btn.textContent = "🛡️ Admin Panel";
+    btn.addEventListener("click", () => {
+      ensureAdminModal();
+      document.getElementById("knAdminModal")?.classList.remove("hidden");
+      loadAdminDashboardData();
+    });
+    nav.appendChild(btn);
+  }
+
+  applyLiveBanner();
+  setInterval(injectAdminNavButton, 1500);
+})();
+// KAAMNEAR_ADMIN_SUPER_PANEL_END

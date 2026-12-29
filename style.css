@@ -1936,3 +1936,153 @@ html, body {
   margin-right: 6px;
 }
 /* KAAMNEAR_DIRECT_UPI_PRIMARY_END */
+
+/* KAAMNEAR_ADMIN_SUPER_PANEL_START */
+.knGlobalBannerBar {
+  background: linear-gradient(90deg, #1d4ed8, #2563eb);
+  color: #ffffff;
+  text-align: center;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.knAdminNavBtn {
+  background: linear-gradient(135deg, #0f172a, #1e293b) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+}
+.knAdminOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100000;
+  padding: 16px;
+}
+.knAdminOverlay.hidden { display: none !important; }
+.knAdminShell {
+  background: var(--card, #ffffff);
+  color: var(--text, #0f172a);
+  width: 100%;
+  max-width: 880px;
+  max-height: 90vh;
+  border-radius: 18px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.knAdminTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+}
+.knAdminClose {
+  background: transparent;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  cursor: pointer;
+  font-size: 16px;
+  color: inherit;
+}
+.knAdminStats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  padding: 14px 20px;
+  background: rgba(37, 99, 235, 0.05);
+}
+.knStatBox {
+  background: var(--card, #ffffff);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.knStatBox small { display: block; opacity: 0.72; font-size: 12px; }
+.knStatBox strong { font-size: 20px; }
+.knAdminTabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 20px 0;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+  overflow-x: auto;
+}
+.knTabBtn {
+  background: transparent;
+  border: none;
+  padding: 10px 14px;
+  font-weight: 600;
+  cursor: pointer;
+  color: inherit;
+  border-bottom: 2px solid transparent;
+}
+.knTabBtn.active {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+}
+.knAdminBody {
+  padding: 16px 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+.knTabPane { display: none; }
+.knTabPane.active { display: block; }
+.knToolbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.knToolbar input, .knToolbar select, .knQuickPayForm input, .knControlCard input {
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  font-size: 14px;
+}
+.knAdminList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.knAdminRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  flex-wrap: wrap;
+}
+.knRowActions { display: flex; gap: 6px; flex-wrap: wrap; }
+.knQuickPayGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.knQuickPayForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.knQuickPayQr {
+  text-align: center;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px dashed rgba(148, 163, 184, 0.45);
+}
+.knControlCard {
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+/* KAAMNEAR_ADMIN_SUPER_PANEL_END */
