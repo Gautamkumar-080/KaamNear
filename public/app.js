@@ -9258,6 +9258,18 @@ document.addEventListener("click", async event => {
     }
   }
 
+  function cleanTopHeaderClutter() {
+    // Agar purana ugly trust/cities strip kahin ho to hata do
+    document.getElementById("knSmartTrustBar")?.remove();
+
+    // Duplicate wallet (₹50) button hatao jab Pay Hub button pehle se ho
+    const payBtn = document.getElementById("knPayHubNavBtn");
+    const oldWalletBtn = document.getElementById("knOpenWalletBtn");
+    if (payBtn && oldWalletBtn) {
+      oldWalletBtn.style.setProperty("display", "none", "important");
+    }
+  }
+
   function wirePincodeAutoFill() {
     const inputs = Array.from(document.querySelectorAll("input"));
     const pinInput = inputs.find(i =>
@@ -9273,16 +9285,11 @@ document.addEventListener("click", async event => {
     if (!cityInput && !stateInput) return;
 
     pinInput.dataset.knPinWired = "1";
-    const statusHint = document.createElement("div");
-    statusHint.className = "knPinAutoHint";
-    pinInput.insertAdjacentElement("afterend", statusHint);
-
     let lastPin = "";
     pinInput.addEventListener("input", async () => {
       const pin = (pinInput.value || "").replace(/\D/g, "").slice(0, 6);
       if (pin.length !== 6 || pin === lastPin) return;
       lastPin = pin;
-      statusHint.textContent = "Checking pincode...";
       try {
         const resp = await fetch(`https://api.postalpincode.in/pincode/${pin}`);
         const data = await resp.json();
@@ -9296,168 +9303,21 @@ document.addEventListener("click", async event => {
             stateInput.value = po.State || "";
             stateInput.dispatchEvent(new Event("input", { bubbles: true }));
           }
-          statusHint.innerHTML = `<span style="color:#16a34a">Auto-filled: ${po.District}, ${po.State}</span>`;
-        } else {
-          statusHint.innerHTML = `<span style="color:#d97706">Pincode nahi mila, city manually likhein.</span>`;
         }
-      } catch {
-        statusHint.textContent = "";
-      }
+      } catch {}
     });
-  }
-
-  function mountHomeSmartExtras() {
-    if (document.getElementById("knSmartTrustBar")) return;
-    const exploreHeading = Array.from(document.querySelectorAll("h1, h2, h3")).find(h =>
-      /explore services|available professionals/i.test(h.textContent || "")
-    );
-    if (!exploreHeading) return;
-    const anchor = exploreHeading.closest("section") || exploreHeading.parentElement;
-    if (!anchor || !anchor.parentElement) return;
-
-    const cities = ["Palghar", "Boisar", "Vasai", "Virar", "Thane", "Navi Mumbai", "Kalyan", "Pune"];
-    const bar = document.createElement("div");
-    bar.id = "knSmartTrustBar";
-    bar.className = "knSmartExtrasWrap";
-    bar.innerHTML = `
-      <div class="knTrustGrid">
-        <div class="knTrustItem"><span>&#128737;</span><div><strong>30-Day Warranty</strong><small>Har repair par bharosa</small></div></div>
-        <div class="knTrustItem"><span>&#9989;</span><div><strong>Verified Pros</strong><small>Background checked</small></div></div>
-        <div class="knTrustItem"><span>&#128176;</span><div><strong>Fixed Pricing</strong><small>No hidden charges</small></div></div>
-        <div class="knTrustItem knTrustQuoteBtn" id="knOpenQuoteCalcBtn" role="button" tabindex="0"><span>&#129518;</span><div><strong>Instant Estimate</strong><small>Kharch pehle jaanein &rarr;</small></div></div>
-      </div>
-      <div class="knQuickCityRow">
-        <span class="knQuickCityLabel">Popular Cities:</span>
-        ${cities.map(c => `<button type="button" class="knCityChipBtn" data-qcity="${c}">${c}</button>`).join("")}
-      </div>
-    `;
-    anchor.parentElement.insertBefore(bar, anchor);
-
-    bar.querySelectorAll(".knCityChipBtn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const city = btn.dataset.qcity;
-        bar.querySelectorAll(".knCityChipBtn").forEach(b => b.classList.toggle("active", b === btn));
-        const filterInp = Array.from(document.querySelectorAll("input")).find(i =>
-          /filter by name|city, area|pincode/i.test(i.placeholder || "")
-        );
-        if (filterInp) {
-          filterInp.value = city;
-          filterInp.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        const availH = Array.from(document.querySelectorAll("h1, h2, h3")).find(h => /available professionals/i.test(h.textContent || ""));
-        availH?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    });
-
-    document.getElementById("knOpenQuoteCalcBtn")?.addEventListener("click", openInstantQuoteModal);
-  }
-
-  const SERVICE_RATES = {
-    "AC Repair (Jet Service)": 399,
-    "AC Gas Refill": 1499,
-    "Electrician (Fan / Switch / MCB)": 199,
-    "Plumber (Tap / Pipe Leakage)": 199,
-    "Mobile Repair (Screen / Battery)": 249,
-    "Carpenter (Door / Furniture)": 249,
-    "Appliances (Fridge / Washer / Geyser)": 299,
-    "Home Deep Cleaning": 449,
-    "Room Painting": 499
-  };
-
-  function openInstantQuoteModal() {
-    let modal = document.getElementById("knQuoteModal");
-    if (!modal) {
-      modal = document.createElement("div");
-      modal.id = "knQuoteModal";
-      modal.className = "knUxOverlay hidden";
-      modal.innerHTML = `
-        <div class="knUxBox" style="max-width:440px">
-          <div class="knUxHead">
-            <div>
-              <span class="roleBadge">Instant Estimate</span>
-              <h3 style="margin:4px 0 0">Service Cost Calculator</h3>
-            </div>
-            <button type="button" class="knUxClose" id="knQuoteCloseBtn">X</button>
-          </div>
-          <div class="knUxBody" style="display:flex;flex-direction:column;gap:10px">
-            <label style="font-size:12px;font-weight:700">Service Chunein</label>
-            <select id="knQtService" class="knQtInput">
-              ${Object.keys(SERVICE_RATES).map(k => `<option value="${k}">${k} (\u20B9${SERVICE_RATES[k]})</option>`).join("")}
-            </select>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-              <div>
-                <label style="font-size:12px;font-weight:700">Quantity / Units</label>
-                <input type="number" id="knQtQty" class="knQtInput" value="1" min="1" max="10" />
-              </div>
-              <div>
-                <label style="font-size:12px;font-weight:700">Visit Speed</label>
-                <select id="knQtSpeed" class="knQtInput">
-                  <option value="0">Normal (\u20B90 Extra)</option>
-                  <option value="99">Express 45-min (+\u20B999)</option>
-                </select>
-              </div>
-            </div>
-            <div id="knQtSummary" class="knQtSummary"></div>
-            <button type="button" id="knQtFindProBtn" class="btn" style="width:100%">Is Service ke Partners Dekhein</button>
-          </div>
-        </div>
-      `;
-      document.body.appendChild(modal);
-
-      const close = () => modal.classList.add("hidden");
-      document.getElementById("knQuoteCloseBtn")?.addEventListener("click", close);
-      modal.addEventListener("click", e => { if (e.target === modal) close(); });
-
-      const calc = () => {
-        const svc = document.getElementById("knQtService").value;
-        const qty = Math.max(1, Math.min(10, Number(document.getElementById("knQtQty").value || 1)));
-        const speed = Number(document.getElementById("knQtSpeed").value || 0);
-        const base = (SERVICE_RATES[svc] || 199) * qty;
-        const disc = qty >= 2 ? Math.round(base * 0.1) : 0;
-        const total = base - disc + speed;
-        document.getElementById("knQtSummary").innerHTML = `
-          <div style="display:flex;justify-content:space-between;font-size:13px"><span>Base (${qty}x)</span><strong>\u20B9${base}</strong></div>
-          ${disc > 0 ? `<div style="display:flex;justify-content:space-between;font-size:13px;color:#16a34a"><span>Multi-Service Discount (10%)</span><strong>-\u20B9${disc}</strong></div>` : ""}
-          ${speed > 0 ? `<div style="display:flex;justify-content:space-between;font-size:13px"><span>Express Priority</span><strong>+\u20B9${speed}</strong></div>` : ""}
-          <div style="display:flex;justify-content:space-between;font-size:16px;margin-top:6px;padding-top:6px;border-top:1px dashed rgba(148,163,184,.4);color:#2563eb">
-            <strong>Estimated Total</strong><strong>\u20B9${total.toLocaleString("en-IN")}</strong>
-          </div>
-        `;
-      };
-
-      ["knQtService", "knQtQty", "knQtSpeed"].forEach(id => {
-        document.getElementById(id)?.addEventListener("input", calc);
-        document.getElementById(id)?.addEventListener("change", calc);
-      });
-      calc();
-
-      document.getElementById("knQtFindProBtn")?.addEventListener("click", () => {
-        const svc = document.getElementById("knQtService").value.split("(")[0].trim();
-        close();
-        const filterInp = Array.from(document.querySelectorAll("input")).find(i =>
-          /filter by name|city, area|pincode/i.test(i.placeholder || "")
-        );
-        if (filterInp) {
-          filterInp.value = svc;
-          filterInp.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        const availH = Array.from(document.querySelectorAll("h1, h2, h3")).find(h => /available professionals/i.test(h.textContent || ""));
-        availH?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    }
-    modal.classList.remove("hidden");
   }
 
   setTimeout(() => {
     hideLocationOnboardingSafely();
+    cleanTopHeaderClutter();
     wirePincodeAutoFill();
-    mountHomeSmartExtras();
-  }, 500);
+  }, 300);
 
   setInterval(() => {
     hideLocationOnboardingSafely();
+    cleanTopHeaderClutter();
     wirePincodeAutoFill();
-    mountHomeSmartExtras();
-  }, 2500);
+  }, 2000);
 })();
 // KAAMNEAR_PERF_FIX_AND_EXTRAS_END

@@ -9239,3 +9239,92 @@ document.addEventListener("click", async event => {
   setTimeout(mountPayHubEntryPoints, 500);
 })();
 // KAAMNEAR_PAY_SUPER_HUB_END
+
+// KAAMNEAR_PERF_FIX_AND_EXTRAS_START
+(() => {
+  function hideLocationOnboardingSafely() {
+    const candidates = document.querySelectorAll("div, section, aside");
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (el.dataset.knSafeHidden === "1" || el.children.length > 15) continue;
+      const txt = el.textContent || "";
+      if (txt.includes("Apni Exact Location Set Karein") && txt.includes("Manual 3D Map Pin")) {
+        let overlay = el;
+        while (overlay && overlay.parentElement && overlay.parentElement !== document.body) {
+          if (window.getComputedStyle(overlay).position === "fixed") break;
+          overlay = overlay.parentElement;
+        }
+        if (overlay && overlay !== document.body && !["MAIN", "HEADER", "NAV", "FOOTER"].includes(overlay.tagName)) {
+          overlay.style.setProperty("display", "none", "important");
+          overlay.style.setProperty("visibility", "hidden", "important");
+          overlay.style.setProperty("pointer-events", "none", "important");
+          overlay.dataset.knSafeHidden = "1";
+          if (document.body.style.overflow === "hidden") document.body.style.overflow = "";
+        }
+      }
+    }
+  }
+
+  function cleanTopHeaderClutter() {
+    // Agar purana ugly trust/cities strip kahin ho to hata do
+    document.getElementById("knSmartTrustBar")?.remove();
+
+    // Duplicate wallet (₹50) button hatao jab Pay Hub button pehle se ho
+    const payBtn = document.getElementById("knPayHubNavBtn");
+    const oldWalletBtn = document.getElementById("knOpenWalletBtn");
+    if (payBtn && oldWalletBtn) {
+      oldWalletBtn.style.setProperty("display", "none", "important");
+    }
+  }
+
+  function wirePincodeAutoFill() {
+    const inputs = Array.from(document.querySelectorAll("input"));
+    const pinInput = inputs.find(i =>
+      !i.dataset.knPinWired &&
+      /pincode/i.test(`${i.placeholder || ""} ${i.id || ""} ${i.name || ""} ${i.previousElementSibling?.textContent || ""}`)
+    );
+    if (!pinInput) return;
+
+    const formBox = pinInput.closest("form, section, div.card, div") || document;
+    const allIn = Array.from(formBox.querySelectorAll("input"));
+    const cityInput = allIn.find(i => i !== pinInput && /city|mumbai/i.test(`${i.placeholder || ""} ${i.id || ""} ${i.name || ""} ${i.previousElementSibling?.textContent || ""}`));
+    const stateInput = allIn.find(i => i !== pinInput && /state|maharashtra/i.test(`${i.placeholder || ""} ${i.id || ""} ${i.name || ""} ${i.previousElementSibling?.textContent || ""}`));
+    if (!cityInput && !stateInput) return;
+
+    pinInput.dataset.knPinWired = "1";
+    let lastPin = "";
+    pinInput.addEventListener("input", async () => {
+      const pin = (pinInput.value || "").replace(/\D/g, "").slice(0, 6);
+      if (pin.length !== 6 || pin === lastPin) return;
+      lastPin = pin;
+      try {
+        const resp = await fetch(`https://api.postalpincode.in/pincode/${pin}`);
+        const data = await resp.json();
+        const po = data?.[0]?.PostOffice?.[0];
+        if (po) {
+          if (cityInput) {
+            cityInput.value = po.District || po.Block || po.Name || "";
+            cityInput.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          if (stateInput) {
+            stateInput.value = po.State || "";
+            stateInput.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        }
+      } catch {}
+    });
+  }
+
+  setTimeout(() => {
+    hideLocationOnboardingSafely();
+    cleanTopHeaderClutter();
+    wirePincodeAutoFill();
+  }, 300);
+
+  setInterval(() => {
+    hideLocationOnboardingSafely();
+    cleanTopHeaderClutter();
+    wirePincodeAutoFill();
+  }, 2000);
+})();
+// KAAMNEAR_PERF_FIX_AND_EXTRAS_END

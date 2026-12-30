@@ -3688,3 +3688,41 @@ html, body {
   .knPhPassTools { grid-template-columns: 1fr; }
 }
 /* KAAMNEAR_PAY_SUPER_HUB_END */
+
+/* KAAMNEAR_PERF_FIX_AND_EXTRAS_START */
+#knSmartTrustBar { display: none !important; }
+header, .nav {
+  gap: 8px !important;
+  align-items: center !important;
+}
+#knRateNavBtn, #knTrackNavBtn, #knPartnerLeadsNavBtn {
+  border-radius: 999px !important;
+  padding: 6px 12px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  background: rgba(255, 255, 255, 0.78) !important;
+  color: #1e293b !important;
+  transition: all 0.18s ease !important;
+}
+#knRateNavBtn:hover, #knTrackNavBtn:hover, #knPartnerLeadsNavBtn:hover {
+  background: #eff6ff !important;
+  border-color: #3b82f6 !important;
+  color: #1d4ed8 !important;
+  transform: translateY(-1px);
+}
+.kn-dark #knRateNavBtn, .kn-dark #knTrackNavBtn, .kn-dark #knPartnerLeadsNavBtn {
+  background: rgba(30, 41, 59, 0.85) !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(148, 163, 184, 0.22) !important;
+}
+.knPayHubNavBtn {
+  padding: 6px 13px !important;
+  font-size: 13px !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease !important;
+}
+.knPayHubNavBtn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35) !important;
+}
+/* KAAMNEAR_PERF_FIX_AND_EXTRAS_END */
