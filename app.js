@@ -8453,3 +8453,789 @@ document.addEventListener("click", async event => {
   setTimeout(enhanceJobSection, 500);
 })();
 // KAAMNEAR_JOB_CARDS_OTP_PRO_END
+
+// KAAMNEAR_PAY_SUPER_HUB_START
+(() => {
+  const ADMIN_UPI_ID = "uttampandit9860279942-9@okaxis";
+  const ADMIN_PHONE = "9860279942";
+  const ADMIN_WA = "919860279942";
+
+  function getUid() {
+    return (typeof currentUser !== "undefined" && currentUser?.uid) ? currentUser.uid : "guest";
+  }
+  function wKey() { return `kn_wallet_${getUid()}`; }
+  function payeeKey() { return `kn_payees_${getUid()}`; }
+  function bankKey() { return `kn_banks_${getUid()}`; }
+  function myQrKey() { return `kn_myqr_${getUid()}`; }
+
+  function readWallet() {
+    try {
+      const raw = localStorage.getItem(wKey());
+      const w = raw ? JSON.parse(raw) : null;
+      if (w && typeof w.balance === "number") {
+        if (!Array.isArray(w.txns)) w.txns = [];
+        if (typeof w.withdrawable !== "number") w.withdrawable = 0;
+        if (!w.refCode) w.refCode = `KN${String(getUid()).slice(0, 6).toUpperCase()}`;
+        return w;
+      }
+    } catch {}
+    const init = {
+      balance: 50,
+      withdrawable: 0,
+      refCode: `KN${String(getUid()).slice(0, 6).toUpperCase()}`,
+      txns: [
+        { id: "WELCOME50", type: "credit", channel: "wallet", amount: 50, target: "KaamNear Bonus", note: "Welcome Bonus 🎉", status: "SUCCESS", at: Date.now() }
+      ]
+    };
+    writeWallet(init);
+    return init;
+  }
+
+  function writeWallet(w) {
+    localStorage.setItem(wKey(), JSON.stringify(w));
+    syncAllBalances();
+  }
+
+  function readList(key) {
+    try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch { return []; }
+  }
+  function writeList(key, arr) {
+    localStorage.setItem(key, JSON.stringify(arr.slice(0, 6)));
+  }
+
+  function syncAllBalances() {
+    const w = readWallet();
+    const balStr = `₹${Number(w.balance || 0).toLocaleString("en-IN")}`;
+    const wdStr = `₹${Number(w.withdrawable || 0).toLocaleString("en-IN")}`;
+    const bonStr = `₹${Math.max(0, Number(w.balance || 0) - Number(w.withdrawable || 0)).toLocaleString("en-IN")}`;
+
+    const navBal = document.getElementById("knPayHubNavBal");
+    if (navBal) navBal.textContent = balStr;
+    const oldNavBal = document.getElementById("knWalletNavBal");
+    if (oldNavBal) oldNavBal.textContent = balStr;
+
+    const hTot = document.getElementById("knPhTotalBal");
+    const hWd = document.getElementById("knPhWdBal");
+    const hBon = document.getElementById("knPhBonBal");
+    if (hTot) hTot.textContent = balStr;
+    if (hWd) hWd.textContent = wdStr;
+    if (hBon) hBon.textContent = bonStr;
+  }
+
+  function openTxnReceipt(txn) {
+    let rm = document.getElementById("knPhReceiptModal");
+    if (!rm) {
+      rm = document.createElement("div");
+      rm.id = "knPhReceiptModal";
+      rm.className = "knPhOverlay hidden";
+      rm.style.zIndex = "100040";
+      rm.innerHTML = `
+        <div class="knPhRecCard">
+          <button type="button" id="knPhRecClose" class="knPhCloseBtn">✕</button>
+          <div style="text-align:center;margin-bottom:10px">
+            <div class="knPhRecTick">✓</div>
+            <h3 id="knPhRecTitle" style="margin:6px 0 2px">Payment Receipt</h3>
+            <small class="muted">KaamNear Pay • Verified Slip</small>
+          </div>
+          <div id="knPhRecAmt" class="knPhRecAmt">₹0</div>
+          <div id="knPhRecRows" class="knPhRecRows"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">
+            <button type="button" id="knPhRecPrint" class="btn small">🖨 Print / PDF</button>
+            <a id="knPhRecWa" target="_blank" rel="noopener" class="btn small" style="background:#16a34a;color:#fff;text-decoration:none;text-align:center">💬 WhatsApp</a>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(rm);
+      document.getElementById("knPhRecClose")?.addEventListener("click", () => rm.classList.add("hidden"));
+      rm.addEventListener("click", e => { if (e.target === rm) rm.classList.add("hidden"); });
+      document.getElementById("knPhRecPrint")?.addEventListener("click", () => window.print());
+    }
+
+    const isCr = txn.type === "credit";
+    const dt = new Date(txn.at || Date.now()).toLocaleString("en-IN");
+    document.getElementById("knPhRecTitle").textContent = isCr ? "Amount Credited" : "Payment / Transfer Initiated";
+    document.getElementById("knPhRecAmt").textContent = `${isCr ? "+" : "-"}₹${Number(txn.amount || 0).toLocaleString("en-IN")}`;
+    document.getElementById("knPhRecAmt").style.color = isCr ? "#16a34a" : "#2563eb";
+    document.getElementById("knPhRecRows").innerHTML = `
+      <div><span>Status</span><strong style="color:#16a34a">● ${txn.status || "SUCCESS"}</strong></div>
+      <div><span>Ref / UTR ID</span><code>${txn.id || "N/A"}</code></div>
+      <div><span>Details</span><strong>${txn.note || "KaamNear Pay"}</strong></div>
+      <div><span>Mode</span><strong>${(txn.channel || "UPI").toUpperCase()}</strong></div>
+      <div><span>Date & Time</span><strong>${dt}</strong></div>
+    `;
+    const msg = `*KaamNear Pay Receipt*\nAmount: ${isCr ? "+" : "-"}Rs ${txn.amount}\nRef ID: ${txn.id}\nDetails: ${txn.note}\nMode: ${(txn.channel || "UPI").toUpperCase()}\nDate: ${dt}`;
+    document.getElementById("knPhRecWa").href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    rm.classList.remove("hidden");
+  }
+
+  function ensurePayHubModal() {
+    if (document.getElementById("knPaySuperModal")) return;
+    const modal = document.createElement("div");
+    modal.id = "knPaySuperModal";
+    modal.className = "knPhOverlay hidden";
+    modal.innerHTML = `
+      <div class="knPhShell">
+        <div class="knPhTopBar">
+          <div>
+            <span class="knPhTag">🔒 100% Secure • UPI • Bank • Wallet</span>
+            <h2 style="margin:4px 0 0;font-size:20px">💳 KaamNear Pay Hub</h2>
+          </div>
+          <button type="button" id="knPhCloseBtn" class="knPhCloseBtn" aria-label="Close">✕</button>
+        </div>
+
+        <div class="knPhHeroCard">
+          <div class="knPhBalGrid">
+            <div>
+              <small>Total Wallet Balance</small>
+              <strong id="knPhTotalBal" style="font-size:26px">₹0</strong>
+            </div>
+            <div>
+              <small>Withdrawable Cash</small>
+              <strong id="knPhWdBal">₹0</strong>
+            </div>
+            <div>
+              <small>Booking Bonus</small>
+              <strong id="knPhBonBal">₹0</strong>
+            </div>
+          </div>
+
+          <div class="knPhQuickActions">
+            <button type="button" class="knPhQaBtn" data-phtab="send"><span>📤</span><small>Send / UPI</small></button>
+            <button type="button" class="knPhQaBtn" data-phtab="bank"><span>🏦</span><small>Bank IMPS</small></button>
+            <button type="button" class="knPhQaBtn" data-phtab="receive"><span>📥</span><small>Receive QR</small></button>
+            <button type="button" class="knPhQaBtn" data-phtab="wallet"><span>💰</span><small>Add / Withdraw</small></button>
+          </div>
+        </div>
+
+        <div class="knPhTabs">
+          <button type="button" class="knPhTab active" data-phtab="send">📤 Send UPI</button>
+          <button type="button" class="knPhTab" data-phtab="bank">🏦 Bank Transfer</button>
+          <button type="button" class="knPhTab" data-phtab="receive">📥 Receive QR</button>
+          <button type="button" class="knPhTab" data-phtab="wallet">💰 Wallet</button>
+          <button type="button" class="knPhTab" data-phtab="passbook">📜 Passbook</button>
+          <button type="button" class="knPhTab" data-phtab="tools">🧰 Smart Tools</button>
+        </div>
+
+        <div class="knPhBody">
+          <!-- 1. SEND / UPI TRANSFER -->
+          <div class="knPhPane active" id="knPhPane-send">
+            <div class="knPhCardSec">
+              <div class="knPhSecHead">
+                <strong>किसी भी UPI ID पर तुरंत पैसे भेजें</strong>
+                <button type="button" id="knPhSavePayeeBtn" class="knPhMiniBtn">＋ Save UPI</button>
+              </div>
+              <div id="knPhSavedPayees" class="knPhChips"></div>
+              <input type="text" id="knPhSendName" placeholder="पाने वाले का नाम (जैसे: Rahul Electrician)" />
+              <input type="text" id="knPhSendUpi" placeholder="UPI ID डालें (जैसे: name@okaxis / 98xxxx@ybl)" />
+              <div id="knPhSendUpiStatus" class="knPhHint"></div>
+              <div class="knPhAmtChips">
+                <button type="button" class="knPhAmtBtn" data-fill="knPhSendAmt" data-v="50">₹50</button>
+                <button type="button" class="knPhAmtBtn" data-fill="knPhSendAmt" data-v="100">₹100</button>
+                <button type="button" class="knPhAmtBtn" data-fill="knPhSendAmt" data-v="200">₹200</button>
+                <button type="button" class="knPhAmtBtn" data-fill="knPhSendAmt" data-v="500">₹500</button>
+              </div>
+              <input type="number" id="knPhSendAmt" placeholder="रकम डालें (₹)" min="1" />
+              <input type="text" id="knPhSendNote" placeholder="रिमार्क (ऑप्शनल, जैसे: AC Service)" />
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px">
+                <button type="button" id="knPhGenSendQrBtn" class="btn" style="width:100%">⚡ Pay via UPI / QR</button>
+                <button type="button" id="knPhSendFromWalletBtn" class="btn outline" style="width:100%">💰 Send via Wallet</button>
+              </div>
+              <div id="knPhSendQrBox" class="knPhQrBox hidden"></div>
+            </div>
+          </div>
+
+          <!-- 2. BANK TRANSFER (IMPS / NEFT) -->
+          <div class="knPhPane" id="knPhPane-bank">
+            <div class="knPhCardSec">
+              <div class="knPhSecHead">
+                <strong>सीधा बैंक अकाउंट में ट्रांसफर (IMPS / NEFT)</strong>
+                <button type="button" id="knPhSaveBankBtn" class="knPhMiniBtn">＋ Save Bank</button>
+              </div>
+              <div id="knPhSavedBanks" class="knPhChips"></div>
+              <input type="text" id="knPhBkHolder" placeholder="Account Holder Name *" />
+              <div class="knPhGrid2">
+                <input type="text" id="knPhBkAcc" placeholder="Bank Account Number *" />
+                <input type="text" id="knPhBkAcc2" placeholder="Re-enter Account Number *" />
+              </div>
+              <div id="knPhBkMatchHint" class="knPhHint"></div>
+              <div class="knPhGrid2">
+                <input type="text" id="knPhBkIfsc" placeholder="IFSC Code (जैसे: SBIN0001234) *" maxlength="11" style="text-transform:uppercase" />
+                <input type="number" id="knPhBkAmt" placeholder="Amount (₹) *" min="10" />
+              </div>
+              <input type="text" id="knPhBkNote" placeholder="Transfer Purpose (ऑप्शनल)" />
+              <div class="knPhFeeBar">
+                <span>IMPS / NEFT Transfer Fee</span>
+                <strong style="color:#16a34a">₹0 (FREE)</strong>
+              </div>
+              <button type="button" id="knPhBankSubmitBtn" class="btn" style="width:100%;margin-top:6px">🏦 Initiate Bank Transfer</button>
+              <div id="knPhBankMsg" class="knPhHint" style="margin-top:8px"></div>
+            </div>
+          </div>
+
+          <!-- 3. RECEIVE MONEY (MY QR CODE) -->
+          <div class="knPhPane" id="knPhPane-receive">
+            <div class="knPhCardSec">
+              <strong>अपना Payment QR बनाएं और किसी से भी पैसे लें</strong>
+              <div class="knPhGrid2" style="margin-top:8px">
+                <input type="text" id="knPhMyName" placeholder="आपका नाम / दुकान का नाम" />
+                <input type="text" id="knPhMyUpi" placeholder="आपकी UPI ID (name@upi)" />
+              </div>
+              <div class="knPhGrid2">
+                <input type="number" id="knPhReqAmt" placeholder="रकम (ऑप्शनल, ₹)" min="1" />
+                <input type="text" id="knPhReqNote" placeholder="कारण (जैसे: Service Bill)" />
+              </div>
+              <button type="button" id="knPhBuildMyQrBtn" class="btn" style="width:100%;margin-top:4px">📲 Generate My Receive QR</button>
+              <div id="knPhMyQrPreview" class="knPhQrBox hidden"></div>
+            </div>
+          </div>
+
+          <!-- 4. WALLET (ADD MONEY + SELF WITHDRAW + PROMO) -->
+          <div class="knPhPane" id="knPhPane-wallet">
+            <div class="knPhGrid2" style="align-items:start">
+              <div class="knPhCardSec">
+                <strong>➕ वॉलेट में पैसे जोड़ें (Add Money)</strong>
+                <div class="knPhAmtChips" style="margin-top:8px">
+                  <button type="button" class="knPhAmtBtn" data-fill="knPhAddAmt" data-v="100">+₹100</button>
+                  <button type="button" class="knPhAmtBtn" data-fill="knPhAddAmt" data-v="200">+₹200</button>
+                  <button type="button" class="knPhAmtBtn" data-fill="knPhAddAmt" data-v="500">+₹500</button>
+                  <button type="button" class="knPhAmtBtn" data-fill="knPhAddAmt" data-v="1000">+₹1000</button>
+                </div>
+                <input type="number" id="knPhAddAmt" value="100" min="10" placeholder="रकम (₹)" />
+                <button type="button" id="knPhAddQrBtn" class="btn small" style="width:100%">⚡ Show UPI QR & Pay</button>
+                <div id="knPhAddQrArea" class="knPhQrBox hidden">
+                  <img id="knPhAddQrImg" width="160" height="160" alt="Add Money QR" style="border-radius:10px" />
+                  <div style="margin:6px 0"><a id="knPhAddUpiLink" href="#" class="btn small">📲 Open UPI App</a></div>
+                  <input type="text" id="knPhAddUtr" placeholder="पेमेंट के बाद 12-अंक का UTR डालें" />
+                  <button type="button" id="knPhAddConfirmBtn" class="btn small" style="width:100%;background:#16a34a;color:#fff;margin-top:6px">✅ Confirm & Credit Wallet</button>
+                </div>
+              </div>
+
+              <div class="knPhCardSec">
+                <strong>💸 वॉलेट से बैंक/UPI में निकालें</strong>
+                <input type="number" id="knPhWdAmt" min="10" placeholder="निकालने की रकम (कम से कम ₹10)" style="margin-top:8px" />
+                <input type="text" id="knPhWdUpi" placeholder="आपकी UPI ID (name@okaxis)" />
+                <input type="tel" id="knPhWdPhone" maxlength="14" placeholder="10-अंक का WhatsApp नंबर (रसीद के लिए)" />
+                <button type="button" id="knPhWdSubmitBtn" class="btn small" style="width:100%;background:#ea580c;color:#fff">⚡ Instant Self-Withdraw</button>
+                <div id="knPhWdStatus" class="knPhHint" style="margin-top:6px"></div>
+
+                <hr style="margin:12px 0;border:none;border-top:1px dashed rgba(148,163,184,.35)" />
+                <div style="display:flex;gap:6px">
+                  <input type="text" id="knPhPromoCode" placeholder="Promo Code (KAAM25 / FIRST50)" style="flex:1" />
+                  <button type="button" id="knPhPromoBtn" class="btn small outline">Apply</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5. UNIFIED PASSBOOK -->
+          <div class="knPhPane" id="knPhPane-passbook">
+            <div class="knPhPassTools">
+              <input type="text" id="knPhPassSearch" placeholder="Ref ID, नाम या UPI से खोजें..." />
+              <select id="knPhPassFilter">
+                <option value="all">All Movements</option>
+                <option value="credit">Received (+)</option>
+                <option value="debit">Sent / Withdraw (-)</option>
+              </select>
+              <button type="button" id="knPhExportCsvBtn" class="btn small outline">⬇ CSV Statement</button>
+            </div>
+            <div id="knPhPassList" class="knPhPassList"></div>
+          </div>
+
+          <!-- 6. SMART PUBLIC TOOLS -->
+          <div class="knPhPane" id="knPhPane-tools">
+            <div class="knPhGrid2" style="align-items:start">
+              <div class="knPhCardSec">
+                <strong>🧮 Bill Split & Discount Calculator</strong>
+                <input type="number" id="knCalcTotal" placeholder="कुल बिल रकम (₹)" value="1000" style="margin-top:8px" />
+                <div class="knPhGrid2">
+                  <input type="number" id="knCalcDisc" placeholder="Discount (%)" value="0" min="0" max="90" />
+                  <input type="number" id="knCalcPeople" placeholder="कितने लोग?" value="2" min="1" />
+                </div>
+                <div id="knCalcResult" class="knPhCalcOut"></div>
+                <a id="knCalcWaShare" target="_blank" rel="noopener" class="btn small" style="display:block;text-align:center;text-decoration:none;background:#16a34a;color:#fff;margin-top:8px">💬 Share Bill Split on WhatsApp</a>
+              </div>
+
+              <div class="knPhCardSec">
+                <strong>🎁 Refer & Earn (₹50 Cashback)</strong>
+                <p class="knPhHint" style="margin:6px 0 8px">अपने दोस्तों को KaamNear पर इनवाइट करें और हर नए यूज़र पर ₹50 बुकिंग बोनस पाएं।</p>
+                <div class="knPhRefBox">
+                  <code id="knPhRefCode">KN000000</code>
+                  <button type="button" id="knPhCopyRefBtn" class="knPhMiniBtn">Copy</button>
+                </div>
+                <a id="knPhWaRefLink" target="_blank" rel="noopener" class="btn small" style="display:block;text-align:center;text-decoration:none;background:#16a34a;color:#fff;margin-top:8px">💬 Share Referral on WhatsApp</a>
+
+                <hr style="margin:12px 0;border:none;border-top:1px dashed rgba(148,163,184,.35)" />
+                <strong>🛡️ 24×7 Payment Support</strong>
+                <div style="display:flex;gap:8px;margin-top:8px">
+                  <a href="tel:+91${ADMIN_PHONE}" class="btn small outline" style="flex:1;text-align:center;text-decoration:none">📞 Call Support</a>
+                  <a href="https://wa.me/${ADMIN_WA}?text=${encodeURIComponent("Namaste KaamNear Support, mujhe payment ke baare mein madad chahiye.")}" target="_blank" rel="noopener" class="btn small" style="flex:1;text-align:center;text-decoration:none;background:#2563eb;color:#fff">💬 Chat Support</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const switchTab = tabName => {
+      modal.querySelectorAll(".knPhTab").forEach(b => b.classList.toggle("active", b.dataset.phtab === tabName));
+      modal.querySelectorAll(".knPhPane").forEach(p => p.classList.toggle("active", p.id === `knPhPane-${tabName}`));
+      if (tabName === "passbook") renderPassbook();
+      if (tabName === "tools") updateCalc();
+    };
+    modal._switchTab = switchTab;
+
+    document.getElementById("knPhCloseBtn")?.addEventListener("click", () => modal.classList.add("hidden"));
+    modal.addEventListener("click", e => { if (e.target === modal) modal.classList.add("hidden"); });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !modal.classList.contains("hidden")) modal.classList.add("hidden");
+    });
+
+    modal.querySelectorAll("[data-phtab]").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.phtab));
+    });
+
+    modal.querySelectorAll(".knPhAmtBtn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const inp = document.getElementById(btn.dataset.fill);
+        if (inp) inp.value = btn.dataset.v;
+      });
+    });
+
+    // --- SEND UPI LOGIC ---
+    const renderSavedPayees = () => {
+      const box = document.getElementById("knPhSavedPayees");
+      if (!box) return;
+      const list = readList(payeeKey());
+      box.innerHTML = list.map(p => `
+        <span class="knPhChip">
+          <button type="button" class="knPhPickPayee" data-n="${p.name}" data-u="${p.upi}">${p.name} (${p.upi})</button>
+          <button type="button" class="knPhDelPayee" data-u="${p.upi}">×</button>
+        </span>
+      `).join("");
+      box.querySelectorAll(".knPhPickPayee").forEach(b => {
+        b.addEventListener("click", () => {
+          document.getElementById("knPhSendName").value = b.dataset.n;
+          document.getElementById("knPhSendUpi").value = b.dataset.u;
+          document.getElementById("knPhSendUpi").dispatchEvent(new Event("input"));
+        });
+      });
+      box.querySelectorAll(".knPhDelPayee").forEach(b => {
+        b.addEventListener("click", () => {
+          writeList(payeeKey(), readList(payeeKey()).filter(x => x.upi !== b.dataset.u));
+          renderSavedPayees();
+        });
+      });
+    };
+
+    document.getElementById("knPhSendUpi")?.addEventListener("input", e => {
+      const v = (e.target.value || "").trim();
+      const st = document.getElementById("knPhSendUpiStatus");
+      if (!v) { st.textContent = ""; return; }
+      const ok = /^[a-zA-Z0-9._-]{2,}@[a-zA-Z]{2,}$/.test(v);
+      st.innerHTML = ok ? `<span style="color:#16a34a">✓ Valid UPI ID</span>` : `<span style="color:#d97706">⚠ सही UPI ID लिखें (जैसे: name@okaxis)</span>`;
+    });
+
+    document.getElementById("knPhSavePayeeBtn")?.addEventListener("click", () => {
+      const name = (document.getElementById("knPhSendName")?.value || "Payee").trim();
+      const upi = (document.getElementById("knPhSendUpi")?.value || "").trim();
+      if (!upi.includes("@")) { if (typeof notify === "function") notify("पहले सही UPI ID डालें।"); return; }
+      const list = readList(payeeKey()).filter(x => x.upi !== upi);
+      list.unshift({ name, upi });
+      writeList(payeeKey(), list);
+      renderSavedPayees();
+      if (typeof notify === "function") notify("✅ Payee सेव हो गया!");
+    });
+
+    document.getElementById("knPhGenSendQrBtn")?.addEventListener("click", () => {
+      const name = (document.getElementById("knPhSendName")?.value || "Recipient").trim();
+      const upi = (document.getElementById("knPhSendUpi")?.value || "").trim();
+      const amt = Number(document.getElementById("knPhSendAmt")?.value || 0);
+      const note = (document.getElementById("knPhSendNote")?.value || "KaamNear Pay").trim();
+      if (!upi.includes("@") || amt <= 0) { if (typeof notify === "function") notify("सही UPI ID और रकम डालें।"); return; }
+
+      const refId = `UPI_${Date.now().toString().slice(-6)}`;
+      const uri = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(name)}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent(note)}`;
+      const qr = `https://api.qrserver.com/v1/create-qr-code/?size=190x190&margin=6&data=${encodeURIComponent(uri)}`;
+      const box = document.getElementById("knPhSendQrBox");
+      box.innerHTML = `
+        <img src="${qr}" width="175" height="175" alt="UPI Pay QR" style="border-radius:10px" />
+        <div style="font-weight:800;margin:6px 0;color:#2563eb">Pay ₹${amt.toLocaleString("en-IN")} to ${name}</div>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px">
+          <a href="${uri}" class="btn small">📲 Open UPI App</a>
+          <button type="button" id="knPhMarkUpiSentBtn" class="btn small" style="background:#16a34a;color:#fff">✅ Mark Paid & Save Receipt</button>
+        </div>
+      `;
+      box.classList.remove("hidden");
+
+      document.getElementById("knPhMarkUpiSentBtn")?.addEventListener("click", () => {
+        const w = readWallet();
+        const txn = { id: refId, type: "debit", channel: "upi", amount: amt, target: upi, note: `UPI Paid to ${name} (${upi})`, status: "PAID", at: Date.now() };
+        w.txns.unshift(txn);
+        writeWallet(w);
+        openTxnReceipt(txn);
+      });
+    });
+
+    document.getElementById("knPhSendFromWalletBtn")?.addEventListener("click", async () => {
+      const name = (document.getElementById("knPhSendName")?.value || "Recipient").trim();
+      const upi = (document.getElementById("knPhSendUpi")?.value || "").trim();
+      const amt = Number(document.getElementById("knPhSendAmt")?.value || 0);
+      if (!upi.includes("@") || amt < 10) { if (typeof notify === "function") notify("सही UPI ID और कम से कम ₹10 डालें।"); return; }
+
+      const w = readWallet();
+      if (amt > Number(w.withdrawable || 0)) {
+        if (typeof notify === "function") notify(`वॉलेट में उपलब्ध Withdrawable Cash ₹${w.withdrawable} है। पहले Add Money करें।`);
+        return;
+      }
+      const refId = `WUP_${Date.now().toString().slice(-6)}`;
+      w.balance = Math.max(0, w.balance - amt);
+      w.withdrawable = Math.max(0, w.withdrawable - amt);
+      const txn = { id: refId, type: "debit", channel: "wallet-upi", amount: amt, target: upi, note: `Wallet Transfer to ${name} (${upi})`, status: "INITIATED", at: Date.now() };
+      w.txns.unshift(txn);
+      writeWallet(w);
+
+      await notifyServerWithdraw({ requestId: refId, amount: amt, upiId: upi, customerName: name });
+      openTxnReceipt(txn);
+    });
+
+    // --- BANK TRANSFER LOGIC ---
+    const renderSavedBanks = () => {
+      const box = document.getElementById("knPhSavedBanks");
+      if (!box) return;
+      const list = readList(bankKey());
+      box.innerHTML = list.map(b => `
+        <span class="knPhChip">
+          <button type="button" class="knPhPickBank" data-h="${b.holder}" data-a="${b.acc}" data-i="${b.ifsc}">${b.holder} ••••${b.acc.slice(-4)}</button>
+          <button type="button" class="knPhDelBank" data-a="${b.acc}">×</button>
+        </span>
+      `).join("");
+      box.querySelectorAll(".knPhPickBank").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.getElementById("knPhBkHolder").value = btn.dataset.h;
+          document.getElementById("knPhBkAcc").value = btn.dataset.a;
+          document.getElementById("knPhBkAcc2").value = btn.dataset.a;
+          document.getElementById("knPhBkIfsc").value = btn.dataset.i;
+        });
+      });
+      box.querySelectorAll(".knPhDelBank").forEach(btn => {
+        btn.addEventListener("click", () => {
+          writeList(bankKey(), readList(bankKey()).filter(x => x.acc !== btn.dataset.a));
+          renderSavedBanks();
+        });
+      });
+    };
+
+    const checkAccMatch = () => {
+      const a1 = (document.getElementById("knPhBkAcc")?.value || "").trim();
+      const a2 = (document.getElementById("knPhBkAcc2")?.value || "").trim();
+      const h = document.getElementById("knPhBkMatchHint");
+      if (!a2) { h.textContent = ""; return; }
+      h.innerHTML = a1 === a2
+        ? `<span style="color:#16a34a">✓ Account Number matched</span>`
+        : `<span style="color:#dc2626">✕ दोनों Account Number एक जैसे नहीं हैं</span>`;
+    };
+    document.getElementById("knPhBkAcc")?.addEventListener("input", checkAccMatch);
+    document.getElementById("knPhBkAcc2")?.addEventListener("input", checkAccMatch);
+
+    document.getElementById("knPhSaveBankBtn")?.addEventListener("click", () => {
+      const holder = (document.getElementById("knPhBkHolder")?.value || "").trim();
+      const acc = (document.getElementById("knPhBkAcc")?.value || "").trim();
+      const ifsc = (document.getElementById("knPhBkIfsc")?.value || "").trim().toUpperCase();
+      if (!holder || acc.length < 8 || ifsc.length !== 11) {
+        if (typeof notify === "function") notify("सही नाम, अकाउंट नंबर और 11-अंक का IFSC कोड डालें।");
+        return;
+      }
+      const list = readList(bankKey()).filter(x => x.acc !== acc);
+      list.unshift({ holder, acc, ifsc });
+      writeList(bankKey(), list);
+      renderSavedBanks();
+      if (typeof notify === "function") notify("✅ बैंक अकाउंट सेव हो गया!");
+    });
+
+    document.getElementById("knPhBankSubmitBtn")?.addEventListener("click", async () => {
+      const holder = (document.getElementById("knPhBkHolder")?.value || "").trim();
+      const acc = (document.getElementById("knPhBkAcc")?.value || "").trim();
+      const acc2 = (document.getElementById("knPhBkAcc2")?.value || "").trim();
+      const ifsc = (document.getElementById("knPhBkIfsc")?.value || "").trim().toUpperCase();
+      const amt = Number(document.getElementById("knPhBkAmt")?.value || 0);
+      const msgEl = document.getElementById("knPhBankMsg");
+
+      if (!holder || acc.length < 8 || acc !== acc2) { msgEl.innerHTML = `<span style="color:#dc2626">सही Account Holder नाम और मैचिंग Account Number डालें।</span>`; return; }
+      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) { msgEl.innerHTML = `<span style="color:#dc2626">सही 11-अंक का IFSC कोड डालें (जैसे: SBIN0001234)।</span>`; return; }
+      if (amt < 10) { msgEl.innerHTML = `<span style="color:#dc2626">कम से कम ₹10 ट्रांसफर कर सकते हैं।</span>`; return; }
+
+      const w = readWallet();
+      if (amt > Number(w.withdrawable || 0)) {
+        msgEl.innerHTML = `<span style="color:#d97706">बैंक ट्रांसफर के लिए आपके वॉलेट में ₹${w.withdrawable} Withdrawable Cash है। कृपया पहले Wallet में Add Money करें।</span>`;
+        return;
+      }
+
+      const refId = `IMPS_${Date.now().toString().slice(-6)}`;
+      w.balance = Math.max(0, w.balance - amt);
+      w.withdrawable = Math.max(0, w.withdrawable - amt);
+      const txn = { id: refId, type: "debit", channel: "bank-imps", amount: amt, target: `${acc}@${ifsc}`, note: `Bank IMPS to ${holder} (••••${acc.slice(-4)} / ${ifsc})`, status: "INITIATED", at: Date.now() };
+      w.txns.unshift(txn);
+      writeWallet(w);
+
+      await notifyServerWithdraw({ requestId: refId, amount: amt, upiId: `${acc}@${ifsc.toLowerCase()}.ifsc.npci`, customerName: holder });
+      msgEl.innerHTML = `<span style="color:#16a34a">✅ ₹${amt} का IMPS बैंक ट्रांसफर इनिशिएट हो गया! Ref: ${refId}</span>`;
+      openTxnReceipt(txn);
+    });
+
+    // --- RECEIVE MONEY (MY QR) ---
+    const savedQr = (() => { try { return JSON.parse(localStorage.getItem(myQrKey()) || "{}"); } catch { return {}; } })();
+    if (savedQr.name) document.getElementById("knPhMyName").value = savedQr.name;
+    if (savedQr.upi) document.getElementById("knPhMyUpi").value = savedQr.upi;
+
+    document.getElementById("knPhBuildMyQrBtn")?.addEventListener("click", () => {
+      const name = (document.getElementById("knPhMyName")?.value || "KaamNear User").trim();
+      const upi = (document.getElementById("knPhMyUpi")?.value || "").trim();
+      const amt = Number(document.getElementById("knPhReqAmt")?.value || 0);
+      const note = (document.getElementById("knPhReqNote")?.value || "KaamNear Payment").trim();
+      if (!upi.includes("@")) { if (typeof notify === "function") notify("अपनी सही UPI ID डालें।"); return; }
+
+      localStorage.setItem(myQrKey(), JSON.stringify({ name, upi }));
+      const uri = `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(name)}${amt > 0 ? `&am=${encodeURIComponent(amt)}` : ""}&cu=INR&tn=${encodeURIComponent(note)}`;
+      const qr = `https://api.qrserver.com/v1/create-qr-code/?size=210x210&margin=6&data=${encodeURIComponent(uri)}`;
+      const waText = `Namaste, kripya ${name} ko ${amt > 0 ? `Rs ${amt} ` : ""}is UPI ID par payment bhejein:\nUPI ID: ${upi}\nNote: ${note}\nDirect Pay Link: https://kaamnear.onrender.com/pay-upi?upi=${encodeURIComponent(upi)}&name=${encodeURIComponent(name)}${amt > 0 ? `&amt=${encodeURIComponent(amt)}` : ""}`;
+
+      const prev = document.getElementById("knPhMyQrPreview");
+      prev.innerHTML = `
+        <img src="${qr}" width="190" height="190" alt="My Receive QR" style="border-radius:12px" />
+        <div style="font-weight:800;margin-top:6px">${name} ${amt > 0 ? `• ₹${amt}` : ""}</div>
+        <div class="knPhHint" style="margin-bottom:8px">${upi}</div>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+          <button type="button" id="knPhCopyMyUpiBtn" class="btn small outline">📋 Copy UPI</button>
+          <a href="https://wa.me/?text=${encodeURIComponent(waText)}" target="_blank" rel="noopener" class="btn small" style="background:#16a34a;color:#fff;text-decoration:none">💬 Request on WhatsApp</a>
+        </div>
+      `;
+      prev.classList.remove("hidden");
+      document.getElementById("knPhCopyMyUpiBtn")?.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(upi).catch(() => {});
+        if (typeof notify === "function") notify("UPI ID कॉपी हो गई!");
+      });
+    });
+
+    // --- WALLET ADD / SELF-WITHDRAW / PROMO ---
+    document.getElementById("knPhAddQrBtn")?.addEventListener("click", () => {
+      const amt = Number(document.getElementById("knPhAddAmt")?.value || 0);
+      if (amt < 10) { if (typeof notify === "function") notify("कम से कम ₹10 डालें।"); return; }
+      const uri = `upi://pay?pa=${encodeURIComponent(ADMIN_UPI_ID)}&pn=${encodeURIComponent("KaamNear Wallet")}&am=${encodeURIComponent(amt)}&cu=INR&tn=${encodeURIComponent("KaamNear Wallet Topup")}`;
+      const qr = `https://api.qrserver.com/v1/create-qr-code/?size=190x190&margin=6&data=${encodeURIComponent(uri)}`;
+      document.getElementById("knPhAddQrImg").src = qr;
+      document.getElementById("knPhAddUpiLink").href = uri;
+      document.getElementById("knPhAddQrArea").classList.remove("hidden");
+    });
+
+    document.getElementById("knPhAddConfirmBtn")?.addEventListener("click", () => {
+      const amt = Number(document.getElementById("knPhAddAmt")?.value || 0);
+      const utr = (document.getElementById("knPhAddUtr")?.value || "").trim();
+      if (utr.length < 6) { if (typeof notify === "function") notify("पेमेंट के बाद सही UTR नंबर डालें।"); return; }
+      const w = readWallet();
+      w.balance = Number(w.balance || 0) + amt;
+      w.withdrawable = Number(w.withdrawable || 0) + amt;
+      const txn = { id: utr, type: "credit", channel: "wallet-topup", amount: amt, target: "KaamNear Wallet", note: `Wallet Top-up (UTR: ${utr})`, status: "CREDITED", at: Date.now() };
+      w.txns.unshift(txn);
+      writeWallet(w);
+
+      if (typeof window.sendInstantPaymentAlert === "function") {
+        window.sendInstantPaymentAlert({
+          amount: amt,
+          customerName: typeof getEffectiveName === "function" ? getEffectiveName() : "Customer",
+          serviceName: "KaamNear Pay Wallet Top-up",
+          paymentMethod: "Direct UPI Wallet",
+          paymentId: utr,
+          bookingId: "WALLET"
+        });
+      }
+      document.getElementById("knPhAddUtr").value = "";
+      document.getElementById("knPhAddQrArea").classList.add("hidden");
+      if (typeof notify === "function") notify(`✅ ₹${amt} वॉलेट में जुड़ गए!`);
+      openTxnReceipt(txn);
+    });
+
+    document.getElementById("knPhWdSubmitBtn")?.addEventListener("click", async () => {
+      const amt = Number(document.getElementById("knPhWdAmt")?.value || 0);
+      const upi = (document.getElementById("knPhWdUpi")?.value || "").trim();
+      const phone = (document.getElementById("knPhWdPhone")?.value || "").trim();
+      const st = document.getElementById("knPhWdStatus");
+      const w = readWallet();
+
+      if (amt < 10) { st.innerHTML = `<span style="color:#dc2626">कम से कम ₹10 निकाल सकते हैं।</span>`; return; }
+      if (amt > Number(w.withdrawable || 0)) { st.innerHTML = `<span style="color:#d97706">अधिकतम ₹${w.withdrawable} (Withdrawable Cash) ही निकाल सकते हैं।</span>`; return; }
+      if (!upi.includes("@")) { st.innerHTML = `<span style="color:#dc2626">सही UPI ID डालें।</span>`; return; }
+
+      const reqId = `CW_${Date.now().toString().slice(-6)}`;
+      w.balance = Math.max(0, w.balance - amt);
+      w.withdrawable = Math.max(0, w.withdrawable - amt);
+      const txn = { id: reqId, type: "debit", channel: "withdraw", amount: amt, target: upi, note: `Self-Withdraw to ${upi}`, status: "INITIATED", at: Date.now() };
+      w.txns.unshift(txn);
+      writeWallet(w);
+
+      await notifyServerWithdraw({ requestId: reqId, amount: amt, upiId: upi, customerPhone: phone });
+      document.getElementById("knPhWdAmt").value = "";
+      st.innerHTML = `<span style="color:#16a34a">✅ ₹${amt} विड्रॉ इनिशिएट हो गया! Ref: ${reqId}</span>`;
+      openTxnReceipt(txn);
+    });
+
+    document.getElementById("knPhPromoBtn")?.addEventListener("click", () => {
+      const code = (document.getElementById("knPhPromoCode")?.value || "").trim().toUpperCase();
+      const map = { KAAM25: 25, FIRST50: 50 };
+      if (!map[code]) { if (typeof notify === "function") notify("अमान्य कोड। (ट्राई करें: KAAM25 या FIRST50)"); return; }
+      const usedKey = `kn_promo_${getUid()}_${code}`;
+      if (localStorage.getItem(usedKey)) { if (typeof notify === "function") notify("यह प्रोमो कोड पहले इस्तेमाल हो चुका है।"); return; }
+      localStorage.setItem(usedKey, "1");
+      const bonus = map[code];
+      const w = readWallet();
+      w.balance += bonus;
+      w.txns.unshift({ id: code, type: "credit", channel: "promo", amount: bonus, target: "Wallet Bonus", note: `Promo Bonus (${code}) 🎉`, status: "CREDITED", at: Date.now() });
+      writeWallet(w);
+      document.getElementById("knPhPromoCode").value = "";
+      if (typeof notify === "function") notify(`🎉 ₹${bonus} बोनस वॉलेट में जुड़ गया!`);
+    });
+
+    // --- PASSBOOK ---
+    const renderPassbook = () => {
+      const listEl = document.getElementById("knPhPassList");
+      if (!listEl) return;
+      const q = (document.getElementById("knPhPassSearch")?.value || "").toLowerCase().trim();
+      const flt = document.getElementById("knPhPassFilter")?.value || "all";
+      const w = readWallet();
+      const rows = (w.txns || []).filter(t => {
+        if (flt !== "all" && t.type !== flt) return false;
+        if (q && !`${t.id || ""} ${t.note || ""} ${t.target || ""} ${t.channel || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      if (!rows.length) { listEl.innerHTML = `<p class="knPhHint" style="text-align:center;padding:18px 0">कोई ट्रांज़ैक्शन नहीं मिला।</p>`; return; }
+      listEl.innerHTML = rows.slice(0, 40).map((t, i) => `
+        <div class="knPhTxnRow">
+          <div>
+            <strong>${t.note || "Payment"}</strong>
+            <div class="knPhHint">Ref: <code>${t.id || "N/A"}</code> • ${new Date(t.at || Date.now()).toLocaleString("en-IN")}</div>
+          </div>
+          <div style="text-align:right;display:flex;align-items:center;gap:8px">
+            <strong style="color:${t.type === "credit" ? "#16a34a" : "#dc2626"}">${t.type === "credit" ? "+" : "-"}₹${Number(t.amount || 0).toLocaleString("en-IN")}</strong>
+            <button type="button" class="knPhMiniBtn knPhOpenRecIdx" data-ridx="${i}">🧾</button>
+          </div>
+        </div>
+      `).join("");
+      listEl.querySelectorAll(".knPhOpenRecIdx").forEach(b => {
+        b.addEventListener("click", () => openTxnReceipt(rows[Number(b.dataset.ridx)]));
+      });
+    };
+
+    document.getElementById("knPhPassSearch")?.addEventListener("input", renderPassbook);
+    document.getElementById("knPhPassFilter")?.addEventListener("change", renderPassbook);
+    document.getElementById("knPhExportCsvBtn")?.addEventListener("click", () => {
+      const w = readWallet();
+      const rows = [["Ref ID", "Type", "Mode", "Amount", "Details", "Date"]];
+      (w.txns || []).forEach(t => rows.push([t.id || "", t.type || "", t.channel || "wallet", t.amount || 0, t.note || "", new Date(t.at || Date.now()).toLocaleString("en-IN")]));
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `KaamNear_Pay_Passbook_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // --- SMART TOOLS (BILL SPLIT + REFER) ---
+    const updateCalc = () => {
+      const tot = Math.max(0, Number(document.getElementById("knCalcTotal")?.value || 0));
+      const disc = Math.max(0, Math.min(90, Number(document.getElementById("knCalcDisc")?.value || 0)));
+      const ppl = Math.max(1, Number(document.getElementById("knCalcPeople")?.value || 1));
+      const net = Math.round(tot - (tot * disc) / 100);
+      const each = Math.ceil(net / ppl);
+      document.getElementById("knCalcResult").innerHTML = `Net Bill: <b>₹${net.toLocaleString("en-IN")}</b> • Per Person (${ppl}): <b style="color:#16a34a">₹${each.toLocaleString("en-IN")}</b>`;
+      document.getElementById("knCalcWaShare").href = `https://wa.me/?text=${encodeURIComponent(`KaamNear Bill Split:\nTotal: Rs ${tot}\nDiscount: ${disc}%\nNet Payable: Rs ${net}\nSplit (${ppl} people): Rs ${each} per person`)}`;
+
+      const w = readWallet();
+      document.getElementById("knPhRefCode").textContent = w.refCode;
+      document.getElementById("knPhWaRefLink").href = `https://wa.me/?text=${encodeURIComponent(`KaamNear par Electrician, Plumber, AC Repair book karein! Mera referral code ${w.refCode} use karein aur ₹50 wallet bonus payein: https://kamnear.web.app`)}`;
+    };
+    ["knCalcTotal", "knCalcDisc", "knCalcPeople"].forEach(id => {
+      document.getElementById(id)?.addEventListener("input", updateCalc);
+    });
+    document.getElementById("knPhCopyRefBtn")?.addEventListener("click", async () => {
+      const code = document.getElementById("knPhRefCode")?.textContent || "";
+      await navigator.clipboard.writeText(code).catch(() => {});
+      if (typeof notify === "function") notify(`Referral Code कॉपी हो गया: ${code}`);
+    });
+
+    renderSavedPayees();
+    renderSavedBanks();
+    updateCalc();
+  }
+
+  async function notifyServerWithdraw({ requestId, amount, upiId, customerName, customerPhone }) {
+    const bases = (typeof PAYMENT_API_BASES !== "undefined" && Array.isArray(PAYMENT_API_BASES) && PAYMENT_API_BASES.length)
+      ? PAYMENT_API_BASES
+      : ["https://kaamnear.onrender.com"];
+    for (const base of bases) {
+      try {
+        const r = await fetch(`${base}/api/customer-wallet-withdraw`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            requestId,
+            customerName: customerName || (typeof getEffectiveName === "function" ? getEffectiveName() : "KaamNear User"),
+            customerEmail: typeof currentUser !== "undefined" ? (currentUser?.email || "") : "",
+            customerPhone: customerPhone || "",
+            amount,
+            upiId
+          })
+        });
+        if (r.ok) break;
+      } catch {}
+    }
+  }
+
+  function openPayHub(defaultTab = "send") {
+    ensurePayHubModal();
+    syncAllBalances();
+    const modal = document.getElementById("knPaySuperModal");
+    if (modal?._switchTab) modal._switchTab(defaultTab);
+    modal?.classList.remove("hidden");
+  }
+
+  window.openKaamNearPayHub = openPayHub;
+
+  function mountPayHubEntryPoints() {
+    // 1. टॉप नेविगेशन बार में अलग "💳 Pay" आइकॉन बटन जोड़ें (पुराने वॉलेट बटन को उसी में मर्ज करें)
+    const nav = document.querySelector(".nav") || document.querySelector("header");
+    if (nav && !document.getElementById("knPayHubNavBtn")) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "knPayHubNavBtn";
+      btn.className = "knPayHubNavBtn";
+      btn.innerHTML = `💳 Pay <span id="knPayHubNavBal" class="knPayNavBalPill">₹50</span>`;
+      btn.addEventListener("click", () => openPayHub("send"));
+      const oldWalletBtn = document.getElementById("knOpenWalletBtn");
+      if (oldWalletBtn) {
+        oldWalletBtn.replaceWith(btn);
+      } else {
+        nav.appendChild(btn);
+      }
+      syncAllBalances();
+    }
+
+    // 2. मोबाइल बॉटम बार के Wallet बटन को भी नए Pay Hub से जोड़ें
+    const mobWalletBtn = document.querySelector('#knMobileBottomBar button[data-mb="wallet"]');
+    if (mobWalletBtn && !mobWalletBtn.dataset.knPayWired) {
+      mobWalletBtn.dataset.knPayWired = "1";
+      mobWalletBtn.innerHTML = `💳<span>Pay Hub</span>`;
+      mobWalletBtn.addEventListener("click", e => {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        openPayHub("send");
+      }, true);
+    }
+  }
+
+  setInterval(mountPayHubEntryPoints, 1200);
+  setTimeout(mountPayHubEntryPoints, 500);
+})();
+// KAAMNEAR_PAY_SUPER_HUB_END
