@@ -2721,3 +2721,325 @@ html, body {
   border-color: rgba(148, 163, 184, 0.22);
 }
 /* KAAMNEAR_HOME_INLINE_PARTNERS_END */
+
+/* KAAMNEAR_PAYOUT_UI_PRO_START */
+.knPayProCard {
+  border-radius: 20px !important;
+  padding: 24px !important;
+  border: 1px solid rgba(148, 163, 184, 0.24) !important;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.07) !important;
+}
+.kn-dark .knPayProCard {
+  background: #141e30 !important;
+  color: #f1f5f9 !important;
+  border-color: rgba(148, 163, 184, 0.18) !important;
+}
+.knPayHeroStrip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 16px;
+}
+.knPayStatItem {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+.knPayStatItem.highlight {
+  background: linear-gradient(135deg, #2563eb, #4f46e5);
+  color: #ffffff;
+  border-color: transparent;
+}
+.kn-dark .knPayStatItem:not(.highlight) {
+  background: #1b273d;
+  border-color: rgba(148, 163, 184, 0.18);
+}
+.knPayStatItem small {
+  display: block;
+  font-size: 11px;
+  opacity: 0.78;
+  margin-bottom: 3px;
+}
+.knPayStatItem strong {
+  font-size: 20px;
+  font-weight: 800;
+}
+.knPayProCard input:not([type="radio"]):not([type="checkbox"]) {
+  border-radius: 12px !important;
+  padding: 12px 14px !important;
+  font-size: 15px !important;
+  border: 1px solid rgba(148, 163, 184, 0.35) !important;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.knPayProCard input:not([type="radio"]):not([type="checkbox"]):focus {
+  outline: none !important;
+  border-color: #2563eb !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14) !important;
+}
+.kn-dark .knPayProCard input:not([type="radio"]):not([type="checkbox"]) {
+  background: #1c2940 !important;
+  color: #f8fafc !important;
+  border-color: rgba(148, 163, 184, 0.25) !important;
+}
+.knPayUpiHelper {
+  margin: 6px 0 12px;
+}
+.knPayUpiStatusRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.knUpiValidBadge {
+  font-size: 12px;
+  font-weight: 600;
+}
+.knUpiValidBadge.ok { color: #16a34a; }
+.knUpiValidBadge.warn { color: #d97706; }
+.knMiniLinkBtn {
+  background: rgba(37, 99, 235, 0.1);
+  color: #2563eb;
+  border: none;
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.kn-dark .knMiniLinkBtn {
+  background: rgba(96, 165, 250, 0.16);
+  color: #93c5fd;
+}
+.knSavedUpiChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.knSavedUpiPill {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(148, 163, 184, 0.14);
+  border-radius: 999px;
+  padding: 3px 8px 3px 10px;
+  gap: 6px;
+  font-size: 12px;
+}
+.knPickUpiBtn, .knDelUpiBtn {
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.knDelUpiBtn { opacity: 0.6; font-size: 14px; }
+.knPayBreakupBox {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(37, 99, 235, 0.05);
+  border: 1px dashed rgba(37, 99, 235, 0.28);
+}
+.kn-dark .knPayBreakupBox {
+  background: rgba(37, 99, 235, 0.1);
+}
+.knBreakRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  padding: 3px 0;
+}
+.knBreakRow.net {
+  border-top: 1px solid rgba(148, 163, 184, 0.25);
+  margin-top: 6px;
+  padding-top: 7px;
+  font-size: 15px;
+  color: #2563eb;
+}
+.kn-dark .knBreakRow.net { color: #60a5fa; }
+.knPaySendBtnPro {
+  width: 100% !important;
+  padding: 13px 18px !important;
+  border-radius: 12px !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  background: linear-gradient(135deg, #2563eb, #4f46e5) !important;
+  color: #ffffff !important;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.26) !important;
+}
+.knPaySendBtnPro:disabled {
+  opacity: 0.55 !important;
+  box-shadow: none !important;
+}
+.knPayTrustBar {
+  display: flex;
+  justify-content: space-around;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(22, 163, 74, 0.07);
+  color: #15803d;
+  font-size: 11px;
+  font-weight: 700;
+}
+.kn-dark .knPayTrustBar {
+  background: rgba(34, 197, 94, 0.12);
+  color: #86efac;
+}
+.knPayToolsFooter {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+}
+.knAutoPayRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.09);
+  margin-bottom: 14px;
+}
+.knAutoPaySel {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+.knAutoToggleBtn {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: none;
+  background: #cbd5e1;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.knAutoToggleBtn.on {
+  background: #16a34a;
+  color: #ffffff;
+}
+.knHistoryHeaderBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.knSlipItemPro {
+  padding: 12px 14px !important;
+  border-radius: 12px !important;
+  border: 1px solid rgba(148, 163, 184, 0.22) !important;
+  margin-bottom: 8px !important;
+  background: rgba(148, 163, 184, 0.04) !important;
+}
+.knSlipReceiptBtn {
+  margin-left: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(37, 99, 235, 0.35);
+  background: rgba(37, 99, 235, 0.08);
+  color: #2563eb;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.kn-dark .knSlipReceiptBtn {
+  color: #93c5fd;
+  border-color: rgba(147, 197, 253, 0.35);
+}
+.knPayModalOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100025;
+  padding: 16px;
+}
+.knPayModalOverlay.hidden { display: none !important; }
+.knPayReceiptCard {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 18px;
+  padding: 22px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+}
+.kn-dark .knPayReceiptCard {
+  background: #162033;
+  color: #f1f5f9;
+}
+.knPaySlipClose {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.knPaySlipBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.knPayCheckIcon {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #16a34a;
+  font-size: 20px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.knPaySlipAmt {
+  font-size: 30px;
+  font-weight: 900;
+  color: #16a34a;
+  text-align: center;
+  padding: 10px 0;
+  margin-bottom: 12px;
+  border-top: 1px dashed rgba(148, 163, 184, 0.35);
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
+}
+.knPaySlipRows div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  padding: 6px 0;
+}
+.knPaySlipRows span { opacity: 0.72; }
+.knPaySlipActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 16px;
+}
+@media (max-width: 600px) {
+  .knPayHeroStrip { grid-template-columns: 1fr; }
+}
+/* KAAMNEAR_PAYOUT_UI_PRO_END */

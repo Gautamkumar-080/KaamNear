@@ -7765,3 +7765,344 @@ document.addEventListener("click", async event => {
   init();
 })();
 // KAAMNEAR_HOME_INLINE_PARTNERS_END
+
+// KAAMNEAR_PAYOUT_UI_PRO_START
+(() => {
+  const SAVED_UPI_KEY = "kn_saved_payout_upis";
+  const AUTO_PAY_KEY = "kn_partner_autopay_cfg";
+
+  function loadSavedUpis() {
+    try { return JSON.parse(localStorage.getItem(SAVED_UPI_KEY) || "[]"); } catch { return []; }
+  }
+  function saveUpiList(list) {
+    localStorage.setItem(SAVED_UPI_KEY, JSON.stringify(list.slice(0, 4)));
+  }
+
+  function loadAutoPay() {
+    try { return JSON.parse(localStorage.getItem(AUTO_PAY_KEY) || '{"enabled":false,"threshold":500}'); }
+    catch { return { enabled: false, threshold: 500 }; }
+  }
+
+  function findWithdrawCard() {
+    const headings = Array.from(document.querySelectorAll("h1, h2, h3, h4, strong, div"));
+    const titleEl = headings.find(el =>
+      el.children.length === 0 && /instant withdraw/i.test((el.textContent || "").trim())
+    );
+    if (!titleEl) return null;
+    let card = titleEl.parentElement;
+    while (card && card.parentElement && card.parentElement !== document.body) {
+      if (card.querySelector('input[type="radio"]') || card.querySelector("button")) {
+        const txt = card.textContent || "";
+        if (/direct upi/i.test(txt) && /send now/i.test(txt)) return card;
+      }
+      card = card.parentElement;
+    }
+    return null;
+  }
+
+  function parseSlips(card) {
+    const rows = [];
+    const text = card.innerText || "";
+    const regex = /₹\s*([0-9,]+)\s*[•·-]\s*([^\n]+)\n\s*UTR\/Ref:\s*([A-Za-z0-9_-]+)/gi;
+    let m;
+    while ((m = regex.exec(text)) !== null) {
+      rows.push({
+        amount: m[1].replace(/,/g, ""),
+        target: m[2].trim(),
+        utr: m[3].trim(),
+        status: "SENT"
+      });
+    }
+    return rows;
+  }
+
+  function openPayoutReceiptModal(item) {
+    let modal = document.getElementById("knPayoutSlipModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "knPayoutSlipModal";
+      modal.className = "knPayModalOverlay hidden";
+      modal.innerHTML = `
+        <div class="knPayReceiptCard">
+          <button type="button" id="knPaySlipClose" class="knPaySlipClose">✕</button>
+          <div class="knPaySlipBrand">
+            <span class="knPayCheckIcon">✓</span>
+            <div>
+              <h3 style="margin:0">Payout Successful</h3>
+              <small style="opacity:.75">KaamNear Partner Settlement Slip</small>
+            </div>
+          </div>
+          <div id="knPaySlipAmt" class="knPaySlipAmt">₹0</div>
+          <div id="knPaySlipRows" class="knPaySlipRows"></div>
+          <div class="knPaySlipActions">
+            <button type="button" id="knPaySlipPrint" class="btn small">🖨 Print / Save PDF</button>
+            <a id="knPaySlipWa" target="_blank" rel="noopener" class="btn small" style="background:#16a34a;color:#fff;text-decoration:none;text-align:center">💬 Share WhatsApp</a>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+      document.getElementById("knPaySlipClose")?.addEventListener("click", () => modal.classList.add("hidden"));
+      modal.addEventListener("click", e => { if (e.target === modal) modal.classList.add("hidden"); });
+      document.getElementById("knPaySlipPrint")?.addEventListener("click", () => window.print());
+    }
+
+    const nowStr = new Date().toLocaleString("en-IN");
+    document.getElementById("knPaySlipAmt").textContent = `₹${Number(item.amount || 0).toLocaleString("en-IN")}`;
+    document.getElementById("knPaySlipRows").innerHTML = `
+      <div><span>Status</span><strong style="color:#16a34a">● ${item.status || "SENT"}</strong></div>
+      <div><span>Transferred To</span><strong>${item.target}</strong></div>
+      <div><span>UTR / Reference ID</span><code>${item.utr}</code></div>
+      <div><span>Transfer Mode</span><strong>Instant UPI / IMPS</strong></div>
+      <div><span>Platform Fee</span><strong>₹0 (Free)</strong></div>
+      <div><span>Generated On</span><strong>${nowStr}</strong></div>
+    `;
+    const waMsg = `*KaamNear Payout Receipt*\nAmount: Rs ${item.amount}\nAccount/UPI: ${item.target}\nUTR/Ref: ${item.utr}\nStatus: ${item.status}\nTransfer Fee: Rs 0`;
+    document.getElementById("knPaySlipWa").href = `https://wa.me/?text=${encodeURIComponent(waMsg)}`;
+    modal.classList.remove("hidden");
+  }
+
+  function exportPayoutCsv(slips) {
+    if (!slips.length) {
+      if (typeof notify === "function") notify("डाउनलोड करने के लिए अभी कोई ट्रांज़ैक्शन नहीं है।");
+      return;
+    }
+    const headers = ["Amount (INR)", "Account / UPI", "UTR / Ref ID", "Status"];
+    const csv = [headers, ...slips.map(s => [s.amount, s.target, s.utr, s.status])]
+      .map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `KaamNear_Payout_Statement_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    if (typeof notify === "function") notify("✅ Payout Statement (CSV) डाउनलोड हो गया!");
+  }
+
+  function enhanceWithdrawCard() {
+    const card = findWithdrawCard();
+    if (!card) return;
+    card.classList.add("knPayProCard");
+
+    // 1. Earned / Sent / Available को प्रीमियम 3-कॉलम बैलेंस स्ट्रिप में अपडेट करें
+    const fullTxt = card.innerText || "";
+    const earnedM = fullTxt.match(/Total Earned:\s*₹\s*([0-9,]+)/i);
+    const sentM = fullTxt.match(/Sent:\s*₹\s*([0-9,]+)/i);
+    const availM = fullTxt.match(/Available Balance\s*₹\s*([0-9,]+)/i);
+
+    let heroBar = card.querySelector(".knPayHeroStrip");
+    if (!heroBar) {
+      heroBar = document.createElement("div");
+      heroBar.className = "knPayHeroStrip";
+      const headerTarget = Array.from(card.querySelectorAll("h2, h3, h4")).find(h => /instant withdraw/i.test(h.textContent || ""));
+      if (headerTarget) {
+        headerTarget.insertAdjacentElement("afterend", heroBar);
+      } else {
+        card.prepend(heroBar);
+      }
+    }
+    heroBar.innerHTML = `
+      <div class="knPayStatItem">
+        <small>Total Earned</small>
+        <strong>₹${earnedM ? earnedM[1] : "0"}</strong>
+      </div>
+      <div class="knPayStatItem">
+        <small>Total Sent</small>
+        <strong>₹${sentM ? sentM[1] : "0"}</strong>
+      </div>
+      <div class="knPayStatItem highlight">
+        <small>Available Now</small>
+        <strong>₹${availM ? availM[1] : "0"}</strong>
+      </div>
+    `;
+
+    // 2. Inputs (Amount + UPI) को पहचानें और Live Fee Breakup + Saved UPIs जोड़ें
+    const textInputs = Array.from(card.querySelectorAll('input:not([type="radio"]):not([type="checkbox"])'));
+    const amtInput = textInputs.find(i => i.type === "number" || /^\d*$/.test((i.value || "").trim()) || /amount|₹/i.test(i.placeholder || "")) || textInputs[0];
+    const upiInput = textInputs.find(i => i !== amtInput) || textInputs[1];
+    const sendBtn = Array.from(card.querySelectorAll("button")).find(b => /send now/i.test((b.textContent || "").trim()));
+
+    if (sendBtn) sendBtn.classList.add("knPaySendBtnPro");
+
+    if (upiInput && !card.querySelector(".knPayUpiHelper")) {
+      const helper = document.createElement("div");
+      helper.className = "knPayUpiHelper";
+      helper.innerHTML = `
+        <div class="knPayUpiStatusRow">
+          <span id="knUpiValidBadge" class="knUpiValidBadge"></span>
+          <button type="button" id="knSaveThisUpiBtn" class="knMiniLinkBtn">＋ Save UPI</button>
+        </div>
+        <div id="knSavedUpiChips" class="knSavedUpiChips"></div>
+      `;
+      upiInput.insertAdjacentElement("afterend", helper);
+
+      const renderUpiChips = () => {
+        const chipsBox = document.getElementById("knSavedUpiChips");
+        if (!chipsBox) return;
+        const list = loadSavedUpis();
+        if (!list.length) { chipsBox.innerHTML = ""; return; }
+        chipsBox.innerHTML = list.map(u => `
+          <span class="knSavedUpiPill">
+            <button type="button" class="knPickUpiBtn" data-upi="${u}">${u}</button>
+            <button type="button" class="knDelUpiBtn" data-del-upi="${u}" title="Remove">×</button>
+          </span>
+        `).join("");
+        chipsBox.querySelectorAll(".knPickUpiBtn").forEach(b => {
+          b.addEventListener("click", () => {
+            upiInput.value = b.dataset.upi;
+            upiInput.dispatchEvent(new Event("input", { bubbles: true }));
+          });
+        });
+        chipsBox.querySelectorAll(".knDelUpiBtn").forEach(b => {
+          b.addEventListener("click", () => {
+            saveUpiList(loadSavedUpis().filter(x => x !== b.dataset.delUpi));
+            renderUpiChips();
+          });
+        });
+      };
+
+      const checkUpi = () => {
+        const badge = document.getElementById("knUpiValidBadge");
+        if (!badge) return;
+        const v = (upiInput.value || "").trim();
+        if (!v) { badge.textContent = ""; badge.className = "knUpiValidBadge"; return; }
+        const ok = /^[a-zA-Z0-9._-]{2,}@[a-zA-Z]{2,}$/.test(v);
+        badge.textContent = ok ? "✓ Valid UPI ID • Instant Transfer Ready" : "⚠ सही UPI फॉर्मेट डालें (जैसे: name@okaxis)";
+        badge.className = `knUpiValidBadge ${ok ? "ok" : "warn"}`;
+      };
+
+      document.getElementById("knSaveThisUpiBtn")?.addEventListener("click", () => {
+        const v = (upiInput.value || "").trim();
+        if (!v.includes("@")) {
+          if (typeof notify === "function") notify("पहले सही UPI ID लिखें।");
+          return;
+        }
+        const list = loadSavedUpis().filter(x => x !== v);
+        list.unshift(v);
+        saveUpiList(list);
+        renderUpiChips();
+        if (typeof notify === "function") notify("✅ UPI ID सेव हो गई!");
+      });
+
+      upiInput.addEventListener("input", checkUpi);
+      checkUpi();
+      renderUpiChips();
+    }
+
+    // 3. Live Net Receivable Breakup + Security Trust Bar (Send Now से ठीक पहले)
+    if (sendBtn && !card.querySelector(".knPayBreakupBox")) {
+      const breakup = document.createElement("div");
+      breakup.className = "knPayBreakupBox";
+      breakup.innerHTML = `
+        <div class="knBreakRow"><span>Withdraw Amount</span><strong id="knBrkAmt">₹0</strong></div>
+        <div class="knBreakRow"><span>Transfer Fee (IMPS / UPI)</span><strong style="color:#16a34a">₹0 (FREE)</strong></div>
+        <div class="knBreakRow net"><span>You Will Receive</span><strong id="knBrkNet">₹0</strong></div>
+      `;
+      sendBtn.insertAdjacentElement("beforebegin", breakup);
+
+      const trust = document.createElement("div");
+      trust.className = "knPayTrustBar";
+      trust.innerHTML = `<span>🔒 256-bit Secure</span><span>⚡ Instant Settlement</span><span>🏦 0% Payout Fee</span>`;
+      sendBtn.insertAdjacentElement("afterend", trust);
+
+      const syncBreakup = () => {
+        const val = Math.max(0, Number((amtInput?.value || "0").replace(/[^\d.]/g, "")) || 0);
+        const aEl = document.getElementById("knBrkAmt");
+        const nEl = document.getElementById("knBrkNet");
+        if (aEl) aEl.textContent = `₹${val.toLocaleString("en-IN")}`;
+        if (nEl) nEl.textContent = `₹${val.toLocaleString("en-IN")}`;
+      };
+      amtInput?.addEventListener("input", syncBreakup);
+      card.addEventListener("click", () => setTimeout(syncBreakup, 80));
+      syncBreakup();
+    }
+
+    // 4. Auto-Payout Settings + Export Statement Toolbar
+    if (!card.querySelector(".knPayToolsFooter")) {
+      const cfg = loadAutoPay();
+      const tools = document.createElement("div");
+      tools.className = "knPayToolsFooter";
+      tools.innerHTML = `
+        <div class="knAutoPayRow">
+          <div>
+            <strong>⚡ Auto-Withdraw Setting</strong>
+            <div style="font-size:12px;opacity:.75">बैलेंस लिमिट पूरी होते ही ऑटो पेआउट रिक्वेस्ट</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <select id="knAutoPayThresh" class="knAutoPaySel">
+              <option value="200" ${cfg.threshold == 200 ? "selected" : ""}>₹200+</option>
+              <option value="500" ${cfg.threshold == 500 ? "selected" : ""}>₹500+</option>
+              <option value="1000" ${cfg.threshold == 1000 ? "selected" : ""}>₹1,000+</option>
+            </select>
+            <button type="button" id="knAutoPayToggle" class="knAutoToggleBtn ${cfg.enabled ? "on" : ""}">
+              ${cfg.enabled ? "ON" : "OFF"}
+            </button>
+          </div>
+        </div>
+        <div class="knHistoryHeaderBar">
+          <strong>📜 Instant Transfer Slip & UTR</strong>
+          <button type="button" id="knExportPayoutCsvBtn" class="knMiniLinkBtn">⬇ Statement CSV</button>
+        </div>
+      `;
+      const trustBar = card.querySelector(".knPayTrustBar");
+      if (trustBar) trustBar.insertAdjacentElement("afterend", tools);
+
+      document.getElementById("knAutoPayToggle")?.addEventListener("click", e => {
+        const cur = loadAutoPay();
+        cur.enabled = !cur.enabled;
+        cur.threshold = Number(document.getElementById("knAutoPayThresh")?.value || 500);
+        localStorage.setItem(AUTO_PAY_KEY, JSON.stringify(cur));
+        e.currentTarget.classList.toggle("on", cur.enabled);
+        e.currentTarget.textContent = cur.enabled ? "ON" : "OFF";
+        if (typeof notify === "function") {
+          notify(cur.enabled ? `⚡ Auto-Withdraw ON (₹${cur.threshold}+ पर)` : "Auto-Withdraw OFF किया गया।");
+        }
+      });
+
+      document.getElementById("knAutoPayThresh")?.addEventListener("change", e => {
+        const cur = loadAutoPay();
+        cur.threshold = Number(e.target.value || 500);
+        localStorage.setItem(AUTO_PAY_KEY, JSON.stringify(cur));
+      });
+
+      document.getElementById("knExportPayoutCsvBtn")?.addEventListener("click", () => {
+        exportPayoutCsv(parseSlips(card));
+      });
+    }
+
+    // 5. हर पुराने Transfer Slip / Copy बटन के आगे "🧾 Receipt" बटन जोड़ें
+    const copyBtns = Array.from(card.querySelectorAll("button")).filter(
+      b => /^copy$/i.test((b.textContent || "").trim()) && !b.dataset.knReceiptAdded
+    );
+    copyBtns.forEach(copyBtn => {
+      copyBtn.dataset.knReceiptAdded = "1";
+      const rowBox = copyBtn.closest("div")?.parentElement || copyBtn.parentElement;
+      if (rowBox) rowBox.classList.add("knSlipItemPro");
+
+      const rBtn = document.createElement("button");
+      rBtn.type = "button";
+      rBtn.className = "knSlipReceiptBtn";
+      rBtn.textContent = "🧾 Receipt";
+      rBtn.addEventListener("click", () => {
+        const txt = (rowBox?.innerText || card.innerText || "");
+        const aM = txt.match(/₹\s*([0-9,]+)/);
+        const uM = txt.match(/UTR\/Ref:\s*([A-Za-z0-9_-]+)/i);
+        const tM = txt.match(/[•·]\s*([^\n]+)/);
+        openPayoutReceiptModal({
+          amount: aM ? aM[1].replace(/,/g, "") : "0",
+          target: tM ? tM[1].trim() : "Registered UPI",
+          utr: uM ? uM[1].trim() : "N/A",
+          status: "SENT"
+        });
+      });
+      copyBtn.insertAdjacentElement("afterend", rBtn);
+    });
+  }
+
+  const obs = new MutationObserver(() => enhanceWithdrawCard());
+  obs.observe(document.body, { childList: true, subtree: true });
+  setInterval(enhanceWithdrawCard, 1200);
+  setTimeout(enhanceWithdrawCard, 500);
+})();
+// KAAMNEAR_PAYOUT_UI_PRO_END
