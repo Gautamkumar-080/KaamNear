@@ -620,7 +620,7 @@ app.post("/api/new-booking-alert", async (req, res) => {
 
     const cleanCustPhone = String(customerPhone || "").replace(/\D/g, "").slice(-10);
     const adminEmail = process.env.ADMIN_EMAIL || process.env.SMTP_USER;
-    const adminWaNumber = String(process.env.ADMIN_WHATSAPP || "919860279942").replace(/\D/g, "");
+    const adminWaNumber = String(process.env.ADMIN_WHATSAPP || "918999268120").replace(/\D/g, "");
 
     const waToCustomerMsg = [
       `Namaste ${customerName},`,

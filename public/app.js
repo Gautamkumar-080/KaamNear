@@ -4754,7 +4754,7 @@ document.addEventListener("click", async event => {
       formRow.parentElement.insertBefore(bar, formRow);
     }
   });
-  obs.observe(document.body, { childList: true, subtree: true });
+  // obs.observe disabled for zero-lag
 })();
 // KAAMNEAR_NAV_AND_PAYOUT_FIX_END
 
@@ -5127,8 +5127,7 @@ document.addEventListener("click", async event => {
     });
   }
 
-  const obs = new MutationObserver(() => injectDirectUpiButtons());
-  obs.observe(document.body, { childList: true, subtree: true });
+  // observer removed to prevent infinite DOM loop freeze
   setTimeout(injectDirectUpiButtons, 800);
 })();
 // KAAMNEAR_DIRECT_UPI_PRIMARY_END
@@ -5809,8 +5808,7 @@ document.addEventListener("click", async event => {
     updateWalletNavBadge();
   }
 
-  const obs = new MutationObserver(() => injectWalletPayButtons());
-  obs.observe(document.body, { childList: true, subtree: true });
+  // observer removed to prevent infinite DOM loop freeze
   setInterval(injectWalletNavBtn, 1500);
 })();
 // KAAMNEAR_WALLET_PRO_ACCOUNTS_END
@@ -5997,8 +5995,7 @@ document.addEventListener("click", async event => {
     updateWithdrawDisplay();
   }
 
-  const obs = new MutationObserver(() => enhanceWalletModal());
-  obs.observe(document.body, { childList: true, subtree: true });
+  // observer removed to prevent infinite DOM loop freeze
   setInterval(enhanceWalletModal, 1200);
 })();
 // KAAMNEAR_WALLET_SELF_WITHDRAW_END
@@ -6229,8 +6226,7 @@ document.addEventListener("click", async event => {
     enhanceAdminPartners();
   }
 
-  const obs = new MutationObserver(() => runEnhancers());
-  obs.observe(document.body, { childList: true, subtree: true });
+  // observer removed to prevent infinite DOM loop freeze
   setInterval(runEnhancers, 1200);
 })();
 // KAAMNEAR_PAID_RECEIPT_WA_END
@@ -6287,8 +6283,8 @@ document.addEventListener("click", async event => {
 
 // KAAMNEAR_POPUP_REMOVE_AND_UX_PRO_START
 (() => {
-  const ADMIN_PHONE = "9860279942";
-  const ADMIN_WA = "919860279942";
+  const ADMIN_PHONE = "8999268120";
+  const ADMIN_WA = "918999268120";
 
   // 1. "Apni Exact Location Set Karein" Quick Setup पॉप-अप को हमेशा के लिए हटाएँ
   function removeQuickLocationPopup() {
@@ -6324,7 +6320,7 @@ document.addEventListener("click", async event => {
       }
     }
     toRemove.forEach(el => {
-      el.remove();
+      el.style.setProperty("display","none","important");
       if (document.body.style.overflow === "hidden") {
         document.body.style.overflow = "";
       }
@@ -6332,8 +6328,7 @@ document.addEventListener("click", async event => {
   }
 
   removeQuickLocationPopup();
-  const popupObs = new MutationObserver(() => removeQuickLocationPopup());
-  popupObs.observe(document.documentElement, { childList: true, subtree: true });
+  // popupObs removed for zero-lag performance
   setInterval(removeQuickLocationPopup, 1000);
 
   // 2. रेट कार्ड (Standard Rate Card) मोडल
@@ -7143,8 +7138,8 @@ document.addEventListener("click", async event => {
 
 // KAAMNEAR_HOME_INLINE_PARTNERS_START
 (() => {
-  const ADMIN_PHONE = "9860279942";
-  const ADMIN_WA = "919860279942";
+  const ADMIN_PHONE = "8999268120";
+  const ADMIN_WA = "918999268120";
   const AVATAR_COLORS = ["#0f766e", "#2563eb", "#7c3aed", "#c2410c", "#15803d", "#0369a1", "#b45309"];
 
   let partnersData = [];
@@ -7746,7 +7741,7 @@ document.addEventListener("click", async event => {
         }
       }
     });
-    obs.observe(document.body, { childList: true, subtree: true });
+    // obs.observe disabled for zero-lag
 
     setInterval(() => {
       syncThemeMode();
@@ -8100,8 +8095,7 @@ document.addEventListener("click", async event => {
     });
   }
 
-  const obs = new MutationObserver(() => enhanceWithdrawCard());
-  obs.observe(document.body, { childList: true, subtree: true });
+  // observer removed to prevent infinite DOM loop freeze
   setInterval(enhanceWithdrawCard, 1200);
   setTimeout(enhanceWithdrawCard, 500);
 })();
@@ -8447,8 +8441,7 @@ document.addEventListener("click", async event => {
     applyJobFilters(section);
   }
 
-  const obs = new MutationObserver(() => enhanceJobSection());
-  obs.observe(document.body, { childList: true, subtree: true });
+  // observer removed to prevent infinite DOM loop freeze
   setInterval(enhanceJobSection, 1300);
   setTimeout(enhanceJobSection, 500);
 })();
@@ -8457,8 +8450,8 @@ document.addEventListener("click", async event => {
 // KAAMNEAR_PAY_SUPER_HUB_START
 (() => {
   const ADMIN_UPI_ID = "uttampandit9860279942-9@okaxis";
-  const ADMIN_PHONE = "9860279942";
-  const ADMIN_WA = "919860279942";
+  const ADMIN_PHONE = "8999268120";
+  const ADMIN_WA = "918999268120";
 
   function getUid() {
     return (typeof currentUser !== "undefined" && currentUser?.uid) ? currentUser.uid : "guest";
@@ -9239,3 +9232,232 @@ document.addEventListener("click", async event => {
   setTimeout(mountPayHubEntryPoints, 500);
 })();
 // KAAMNEAR_PAY_SUPER_HUB_END
+
+// KAAMNEAR_PERF_FIX_AND_EXTRAS_START
+(() => {
+  function hideLocationOnboardingSafely() {
+    const candidates = document.querySelectorAll("div, section, aside");
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      if (el.dataset.knSafeHidden === "1" || el.children.length > 15) continue;
+      const txt = el.textContent || "";
+      if (txt.includes("Apni Exact Location Set Karein") && txt.includes("Manual 3D Map Pin")) {
+        let overlay = el;
+        while (overlay && overlay.parentElement && overlay.parentElement !== document.body) {
+          if (window.getComputedStyle(overlay).position === "fixed") break;
+          overlay = overlay.parentElement;
+        }
+        if (overlay && overlay !== document.body && !["MAIN", "HEADER", "NAV", "FOOTER"].includes(overlay.tagName)) {
+          overlay.style.setProperty("display", "none", "important");
+          overlay.style.setProperty("visibility", "hidden", "important");
+          overlay.style.setProperty("pointer-events", "none", "important");
+          overlay.dataset.knSafeHidden = "1";
+          if (document.body.style.overflow === "hidden") document.body.style.overflow = "";
+        }
+      }
+    }
+  }
+
+  function wirePincodeAutoFill() {
+    const inputs = Array.from(document.querySelectorAll("input"));
+    const pinInput = inputs.find(i =>
+      !i.dataset.knPinWired &&
+      /pincode/i.test(`${i.placeholder || ""} ${i.id || ""} ${i.name || ""} ${i.previousElementSibling?.textContent || ""}`)
+    );
+    if (!pinInput) return;
+
+    const formBox = pinInput.closest("form, section, div.card, div") || document;
+    const allIn = Array.from(formBox.querySelectorAll("input"));
+    const cityInput = allIn.find(i => i !== pinInput && /city|mumbai/i.test(`${i.placeholder || ""} ${i.id || ""} ${i.name || ""} ${i.previousElementSibling?.textContent || ""}`));
+    const stateInput = allIn.find(i => i !== pinInput && /state|maharashtra/i.test(`${i.placeholder || ""} ${i.id || ""} ${i.name || ""} ${i.previousElementSibling?.textContent || ""}`));
+    if (!cityInput && !stateInput) return;
+
+    pinInput.dataset.knPinWired = "1";
+    const statusHint = document.createElement("div");
+    statusHint.className = "knPinAutoHint";
+    pinInput.insertAdjacentElement("afterend", statusHint);
+
+    let lastPin = "";
+    pinInput.addEventListener("input", async () => {
+      const pin = (pinInput.value || "").replace(/\D/g, "").slice(0, 6);
+      if (pin.length !== 6 || pin === lastPin) return;
+      lastPin = pin;
+      statusHint.textContent = "Checking pincode...";
+      try {
+        const resp = await fetch(`https://api.postalpincode.in/pincode/${pin}`);
+        const data = await resp.json();
+        const po = data?.[0]?.PostOffice?.[0];
+        if (po) {
+          if (cityInput) {
+            cityInput.value = po.District || po.Block || po.Name || "";
+            cityInput.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          if (stateInput) {
+            stateInput.value = po.State || "";
+            stateInput.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          statusHint.innerHTML = `<span style="color:#16a34a">Auto-filled: ${po.District}, ${po.State}</span>`;
+        } else {
+          statusHint.innerHTML = `<span style="color:#d97706">Pincode nahi mila, city manually likhein.</span>`;
+        }
+      } catch {
+        statusHint.textContent = "";
+      }
+    });
+  }
+
+  function mountHomeSmartExtras() {
+    if (document.getElementById("knSmartTrustBar")) return;
+    const exploreHeading = Array.from(document.querySelectorAll("h1, h2, h3")).find(h =>
+      /explore services|available professionals/i.test(h.textContent || "")
+    );
+    if (!exploreHeading) return;
+    const anchor = exploreHeading.closest("section") || exploreHeading.parentElement;
+    if (!anchor || !anchor.parentElement) return;
+
+    const cities = ["Palghar", "Boisar", "Vasai", "Virar", "Thane", "Navi Mumbai", "Kalyan", "Pune"];
+    const bar = document.createElement("div");
+    bar.id = "knSmartTrustBar";
+    bar.className = "knSmartExtrasWrap";
+    bar.innerHTML = `
+      <div class="knTrustGrid">
+        <div class="knTrustItem"><span>&#128737;</span><div><strong>30-Day Warranty</strong><small>Har repair par bharosa</small></div></div>
+        <div class="knTrustItem"><span>&#9989;</span><div><strong>Verified Pros</strong><small>Background checked</small></div></div>
+        <div class="knTrustItem"><span>&#128176;</span><div><strong>Fixed Pricing</strong><small>No hidden charges</small></div></div>
+        <div class="knTrustItem knTrustQuoteBtn" id="knOpenQuoteCalcBtn" role="button" tabindex="0"><span>&#129518;</span><div><strong>Instant Estimate</strong><small>Kharch pehle jaanein &rarr;</small></div></div>
+      </div>
+      <div class="knQuickCityRow">
+        <span class="knQuickCityLabel">Popular Cities:</span>
+        ${cities.map(c => `<button type="button" class="knCityChipBtn" data-qcity="${c}">${c}</button>`).join("")}
+      </div>
+    `;
+    anchor.parentElement.insertBefore(bar, anchor);
+
+    bar.querySelectorAll(".knCityChipBtn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const city = btn.dataset.qcity;
+        bar.querySelectorAll(".knCityChipBtn").forEach(b => b.classList.toggle("active", b === btn));
+        const filterInp = Array.from(document.querySelectorAll("input")).find(i =>
+          /filter by name|city, area|pincode/i.test(i.placeholder || "")
+        );
+        if (filterInp) {
+          filterInp.value = city;
+          filterInp.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        const availH = Array.from(document.querySelectorAll("h1, h2, h3")).find(h => /available professionals/i.test(h.textContent || ""));
+        availH?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    document.getElementById("knOpenQuoteCalcBtn")?.addEventListener("click", openInstantQuoteModal);
+  }
+
+  const SERVICE_RATES = {
+    "AC Repair (Jet Service)": 399,
+    "AC Gas Refill": 1499,
+    "Electrician (Fan / Switch / MCB)": 199,
+    "Plumber (Tap / Pipe Leakage)": 199,
+    "Mobile Repair (Screen / Battery)": 249,
+    "Carpenter (Door / Furniture)": 249,
+    "Appliances (Fridge / Washer / Geyser)": 299,
+    "Home Deep Cleaning": 449,
+    "Room Painting": 499
+  };
+
+  function openInstantQuoteModal() {
+    let modal = document.getElementById("knQuoteModal");
+    if (!modal) {
+      modal = document.createElement("div");
+      modal.id = "knQuoteModal";
+      modal.className = "knUxOverlay hidden";
+      modal.innerHTML = `
+        <div class="knUxBox" style="max-width:440px">
+          <div class="knUxHead">
+            <div>
+              <span class="roleBadge">Instant Estimate</span>
+              <h3 style="margin:4px 0 0">Service Cost Calculator</h3>
+            </div>
+            <button type="button" class="knUxClose" id="knQuoteCloseBtn">X</button>
+          </div>
+          <div class="knUxBody" style="display:flex;flex-direction:column;gap:10px">
+            <label style="font-size:12px;font-weight:700">Service Chunein</label>
+            <select id="knQtService" class="knQtInput">
+              ${Object.keys(SERVICE_RATES).map(k => `<option value="${k}">${k} (\u20B9${SERVICE_RATES[k]})</option>`).join("")}
+            </select>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <div>
+                <label style="font-size:12px;font-weight:700">Quantity / Units</label>
+                <input type="number" id="knQtQty" class="knQtInput" value="1" min="1" max="10" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:700">Visit Speed</label>
+                <select id="knQtSpeed" class="knQtInput">
+                  <option value="0">Normal (\u20B90 Extra)</option>
+                  <option value="99">Express 45-min (+\u20B999)</option>
+                </select>
+              </div>
+            </div>
+            <div id="knQtSummary" class="knQtSummary"></div>
+            <button type="button" id="knQtFindProBtn" class="btn" style="width:100%">Is Service ke Partners Dekhein</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+
+      const close = () => modal.classList.add("hidden");
+      document.getElementById("knQuoteCloseBtn")?.addEventListener("click", close);
+      modal.addEventListener("click", e => { if (e.target === modal) close(); });
+
+      const calc = () => {
+        const svc = document.getElementById("knQtService").value;
+        const qty = Math.max(1, Math.min(10, Number(document.getElementById("knQtQty").value || 1)));
+        const speed = Number(document.getElementById("knQtSpeed").value || 0);
+        const base = (SERVICE_RATES[svc] || 199) * qty;
+        const disc = qty >= 2 ? Math.round(base * 0.1) : 0;
+        const total = base - disc + speed;
+        document.getElementById("knQtSummary").innerHTML = `
+          <div style="display:flex;justify-content:space-between;font-size:13px"><span>Base (${qty}x)</span><strong>\u20B9${base}</strong></div>
+          ${disc > 0 ? `<div style="display:flex;justify-content:space-between;font-size:13px;color:#16a34a"><span>Multi-Service Discount (10%)</span><strong>-\u20B9${disc}</strong></div>` : ""}
+          ${speed > 0 ? `<div style="display:flex;justify-content:space-between;font-size:13px"><span>Express Priority</span><strong>+\u20B9${speed}</strong></div>` : ""}
+          <div style="display:flex;justify-content:space-between;font-size:16px;margin-top:6px;padding-top:6px;border-top:1px dashed rgba(148,163,184,.4);color:#2563eb">
+            <strong>Estimated Total</strong><strong>\u20B9${total.toLocaleString("en-IN")}</strong>
+          </div>
+        `;
+      };
+
+      ["knQtService", "knQtQty", "knQtSpeed"].forEach(id => {
+        document.getElementById(id)?.addEventListener("input", calc);
+        document.getElementById(id)?.addEventListener("change", calc);
+      });
+      calc();
+
+      document.getElementById("knQtFindProBtn")?.addEventListener("click", () => {
+        const svc = document.getElementById("knQtService").value.split("(")[0].trim();
+        close();
+        const filterInp = Array.from(document.querySelectorAll("input")).find(i =>
+          /filter by name|city, area|pincode/i.test(i.placeholder || "")
+        );
+        if (filterInp) {
+          filterInp.value = svc;
+          filterInp.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        const availH = Array.from(document.querySelectorAll("h1, h2, h3")).find(h => /available professionals/i.test(h.textContent || ""));
+        availH?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+    modal.classList.remove("hidden");
+  }
+
+  setTimeout(() => {
+    hideLocationOnboardingSafely();
+    wirePincodeAutoFill();
+    mountHomeSmartExtras();
+  }, 500);
+
+  setInterval(() => {
+    hideLocationOnboardingSafely();
+    wirePincodeAutoFill();
+    mountHomeSmartExtras();
+  }, 2500);
+})();
+// KAAMNEAR_PERF_FIX_AND_EXTRAS_END

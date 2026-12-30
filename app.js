@@ -4754,7 +4754,7 @@ document.addEventListener("click", async event => {
       formRow.parentElement.insertBefore(bar, formRow);
     }
   });
-  obs.observe(document.body, { childList: true, subtree: true });
+  // obs.observe disabled for zero-lag
 })();
 // KAAMNEAR_NAV_AND_PAYOUT_FIX_END
 
@@ -5128,7 +5128,7 @@ document.addEventListener("click", async event => {
   }
 
   const obs = new MutationObserver(() => injectDirectUpiButtons());
-  obs.observe(document.body, { childList: true, subtree: true });
+  // obs.observe disabled for zero-lag
   setTimeout(injectDirectUpiButtons, 800);
 })();
 // KAAMNEAR_DIRECT_UPI_PRIMARY_END
@@ -5810,7 +5810,7 @@ document.addEventListener("click", async event => {
   }
 
   const obs = new MutationObserver(() => injectWalletPayButtons());
-  obs.observe(document.body, { childList: true, subtree: true });
+  // obs.observe disabled for zero-lag
   setInterval(injectWalletNavBtn, 1500);
 })();
 // KAAMNEAR_WALLET_PRO_ACCOUNTS_END
@@ -5998,7 +5998,7 @@ document.addEventListener("click", async event => {
   }
 
   const obs = new MutationObserver(() => enhanceWalletModal());
-  obs.observe(document.body, { childList: true, subtree: true });
+  // obs.observe disabled for zero-lag
   setInterval(enhanceWalletModal, 1200);
 })();
 // KAAMNEAR_WALLET_SELF_WITHDRAW_END
@@ -6230,7 +6230,7 @@ document.addEventListener("click", async event => {
   }
 
   const obs = new MutationObserver(() => runEnhancers());
-  obs.observe(document.body, { childList: true, subtree: true });
+  // obs.observe disabled for zero-lag
   setInterval(runEnhancers, 1200);
 })();
 // KAAMNEAR_PAID_RECEIPT_WA_END
@@ -6287,8 +6287,8 @@ document.addEventListener("click", async event => {
 
 // KAAMNEAR_POPUP_REMOVE_AND_UX_PRO_START
 (() => {
-  const ADMIN_PHONE = "9860279942";
-  const ADMIN_WA = "919860279942";
+  const ADMIN_PHONE = "8999268120";
+  const ADMIN_WA = "918999268120";
 
   // 1. "Apni Exact Location Set Karein" Quick Setup पॉप-अप को हमेशा के लिए हटाएँ
   function removeQuickLocationPopup() {
@@ -6333,7 +6333,7 @@ document.addEventListener("click", async event => {
 
   removeQuickLocationPopup();
   const popupObs = new MutationObserver(() => removeQuickLocationPopup());
-  popupObs.observe(document.documentElement, { childList: true, subtree: true });
+  // popupObs.observe disabled for zero-lag
   setInterval(removeQuickLocationPopup, 1000);
 
   // 2. रेट कार्ड (Standard Rate Card) मोडल
@@ -7143,8 +7143,8 @@ document.addEventListener("click", async event => {
 
 // KAAMNEAR_HOME_INLINE_PARTNERS_START
 (() => {
-  const ADMIN_PHONE = "9860279942";
-  const ADMIN_WA = "919860279942";
+  const ADMIN_PHONE = "8999268120";
+  const ADMIN_WA = "918999268120";
   const AVATAR_COLORS = ["#0f766e", "#2563eb", "#7c3aed", "#c2410c", "#15803d", "#0369a1", "#b45309"];
 
   let partnersData = [];
@@ -7746,7 +7746,7 @@ document.addEventListener("click", async event => {
         }
       }
     });
-    obs.observe(document.body, { childList: true, subtree: true });
+    // obs.observe disabled for zero-lag
 
     setInterval(() => {
       syncThemeMode();
@@ -8101,7 +8101,7 @@ document.addEventListener("click", async event => {
   }
 
   const obs = new MutationObserver(() => enhanceWithdrawCard());
-  obs.observe(document.body, { childList: true, subtree: true });
+  // obs.observe disabled for zero-lag
   setInterval(enhanceWithdrawCard, 1200);
   setTimeout(enhanceWithdrawCard, 500);
 })();
@@ -8448,7 +8448,7 @@ document.addEventListener("click", async event => {
   }
 
   const obs = new MutationObserver(() => enhanceJobSection());
-  obs.observe(document.body, { childList: true, subtree: true });
+  // obs.observe disabled for zero-lag
   setInterval(enhanceJobSection, 1300);
   setTimeout(enhanceJobSection, 500);
 })();
@@ -8457,8 +8457,8 @@ document.addEventListener("click", async event => {
 // KAAMNEAR_PAY_SUPER_HUB_START
 (() => {
   const ADMIN_UPI_ID = "uttampandit9860279942-9@okaxis";
-  const ADMIN_PHONE = "9860279942";
-  const ADMIN_WA = "919860279942";
+  const ADMIN_PHONE = "8999268120";
+  const ADMIN_WA = "918999268120";
 
   function getUid() {
     return (typeof currentUser !== "undefined" && currentUser?.uid) ? currentUser.uid : "guest";
