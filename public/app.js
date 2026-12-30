@@ -8106,3 +8106,350 @@ document.addEventListener("click", async event => {
   setTimeout(enhanceWithdrawCard, 500);
 })();
 // KAAMNEAR_PAYOUT_UI_PRO_END
+
+// KAAMNEAR_JOB_CARDS_OTP_PRO_START
+(() => {
+  // 1. Safe window.prompt bridge taaki modern OTP modal existing verification logic ke saath 100% kaam kare
+  if (!window.__knPromptBridged) {
+    window.__knPromptBridged = true;
+    const nativePrompt = window.prompt.bind(window);
+    window.__knNextPromptValue = null;
+    window.prompt = function (msg, defVal) {
+      if (window.__knNextPromptValue !== null) {
+        const val = window.__knNextPromptValue;
+        window.__knNextPromptValue = null;
+        return val;
+      }
+      return nativePrompt(msg, defVal);
+    };
+  }
+
+  let activeOtpTargetBtn = null;
+  let activeJobFilter = "all";
+  let activeJobSearch = "";
+
+  function extractJobMeta(card) {
+    const txt = card?.innerText || "";
+    const title = (card?.querySelector("h2, h3, h4, strong")?.textContent || "Service Job").trim();
+    const custM = txt.match(/Customer:\s*([^\n•]+)/i);
+    const phoneM = txt.match(/Phone:\s*([0-9+\s-]{10,14})/i);
+    const amtM = txt.match(/Amount:\s*₹\s*([0-9,]+)/i);
+    const probM = txt.match(/Problem:\s*([^\n]+)/i);
+    const destBox = Array.from(card?.querySelectorAll("div") || []).find(d =>
+      /customer destination/i.test(d.textContent || "") && d.children.length <= 5
+    );
+    let address = "";
+    if (destBox) {
+      const lines = (destBox.innerText || "").split("\n").map(s => s.trim()).filter(Boolean);
+      address = lines.find(l => !/customer destination|address text attached/i.test(l)) || "";
+    }
+    const cleanPhone = (phoneM ? phoneM[1] : "").replace(/\D/g, "").slice(-10);
+    const isCompleted = /4\.\s*Done/i.test(txt) && !card?.querySelector("button")?.textContent?.match(/verify otp/i)
+      ? !Array.from(card?.querySelectorAll("button") || []).some(b => /verify otp/i.test(b.textContent || ""))
+      : false;
+
+    return {
+      title,
+      customer: custM ? custM[1].trim() : "Customer",
+      phone: cleanPhone,
+      amount: amtM ? amtM[1].replace(/,/g, "") : "0",
+      problem: probM ? probM[1].trim() : "",
+      address,
+      isCompleted
+    };
+  }
+
+  // 2. Modern 4-Digit Service OTP Modal
+  function ensureOtpModal() {
+    if (document.getElementById("knOtpProModal")) return;
+    const modal = document.createElement("div");
+    modal.id = "knOtpProModal";
+    modal.className = "knJobOverlay hidden";
+    modal.innerHTML = `
+      <div class="knOtpBox">
+        <button type="button" id="knOtpCloseBtn" class="knOtpClose">✕</button>
+        <div class="knOtpBadge">🔒 Secure Service Verification</div>
+        <h3 style="margin:6px 0 4px;font-size:20px">Enter 4-Digit Service OTP</h3>
+        <p id="knOtpSub" class="knOtpSub">Customer se 4-digit OTP pooch kar niche enter karein</p>
+
+        <div class="knOtpCustomerStrip" id="knOtpCustStrip"></div>
+
+        <div class="knOtpDigits" id="knOtpDigits">
+          <input type="tel" inputmode="numeric" maxlength="1" class="knOtpDigit" autocomplete="one-time-code" />
+          <input type="tel" inputmode="numeric" maxlength="1" class="knOtpDigit" />
+          <input type="tel" inputmode="numeric" maxlength="1" class="knOtpDigit" />
+          <input type="tel" inputmode="numeric" maxlength="1" class="knOtpDigit" />
+        </div>
+
+        <div class="knOtpChecklist">
+          <label><input type="checkbox" checked /> Kaam poora check kar liya</label>
+          <label><input type="checkbox" checked /> Customer satisfied hai</label>
+        </div>
+
+        <div id="knOtpErr" class="knOtpErr"></div>
+
+        <button type="button" id="knOtpConfirmBtn" class="knOtpSubmitBtn">✅ Verify OTP & Complete Job</button>
+
+        <div class="knOtpHelpRow">
+          <a id="knOtpCallBtn" href="#" class="knOtpMiniBtn">📞 Call Customer</a>
+          <a id="knOtpWaAskBtn" target="_blank" rel="noopener" href="#" class="knOtpMiniBtn wa">💬 WhatsApp par OTP Maangein</a>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const inputs = Array.from(modal.querySelectorAll(".knOtpDigit"));
+    const closeModal = () => {
+      modal.classList.add("hidden");
+      activeOtpTargetBtn = null;
+    };
+
+    document.getElementById("knOtpCloseBtn")?.addEventListener("click", closeModal);
+    modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !modal.classList.contains("hidden")) closeModal();
+    });
+
+    inputs.forEach((inp, idx) => {
+      inp.addEventListener("input", e => {
+        const val = (e.target.value || "").replace(/\D/g, "");
+        if (val.length > 1) {
+          val.slice(0, 4).split("").forEach((ch, i) => {
+            if (inputs[i]) inputs[i].value = ch;
+          });
+          inputs[Math.min(3, val.length - 1)]?.focus();
+          return;
+        }
+        e.target.value = val;
+        if (val && idx < 3) inputs[idx + 1].focus();
+        document.getElementById("knOtpErr").textContent = "";
+      });
+
+      inp.addEventListener("keydown", e => {
+        if (e.key === "Backspace" && !inp.value && idx > 0) {
+          inputs[idx - 1].focus();
+        }
+        if (e.key === "Enter") {
+          document.getElementById("knOtpConfirmBtn")?.click();
+        }
+      });
+
+      inp.addEventListener("paste", e => {
+        const pasted = (e.clipboardData?.getData("text") || "").replace(/\D/g, "").slice(0, 4);
+        if (!pasted) return;
+        e.preventDefault();
+        pasted.split("").forEach((ch, i) => { if (inputs[i]) inputs[i].value = ch; });
+        inputs[Math.min(3, pasted.length - 1)]?.focus();
+      });
+    });
+
+    document.getElementById("knOtpConfirmBtn")?.addEventListener("click", () => {
+      const code = inputs.map(i => (i.value || "").trim()).join("");
+      const errEl = document.getElementById("knOtpErr");
+      if (code.length < 4) {
+        if (errEl) errEl.textContent = "Kripya poora 4-digit OTP enter karein.";
+        inputs.find(i => !i.value)?.focus();
+        return;
+      }
+      const targetBtn = activeOtpTargetBtn;
+      closeModal();
+      if (targetBtn) {
+        window.__knNextPromptValue = code;
+        targetBtn.dataset.knOtpBypass = "1";
+        try {
+          targetBtn.click();
+        } finally {
+          delete targetBtn.dataset.knOtpBypass;
+          setTimeout(() => { window.__knNextPromptValue = null; }, 500);
+        }
+      }
+    });
+  }
+
+  function openOtpModalFor(btn, card) {
+    ensureOtpModal();
+    activeOtpTargetBtn = btn;
+    const meta = extractJobMeta(card);
+    const modal = document.getElementById("knOtpProModal");
+    const inputs = Array.from(modal.querySelectorAll(".knOtpDigit"));
+    inputs.forEach(i => { i.value = ""; });
+    document.getElementById("knOtpErr").textContent = "";
+
+    document.getElementById("knOtpCustStrip").innerHTML = `
+      <div><strong>${meta.title}</strong> • ₹${meta.amount}</div>
+      <div style="font-size:12px;opacity:.8">Customer: ${meta.customer}${meta.phone ? ` • ${meta.phone}` : ""}</div>
+    `;
+
+    const callBtn = document.getElementById("knOtpCallBtn");
+    const waBtn = document.getElementById("knOtpWaAskBtn");
+    if (meta.phone.length === 10) {
+      callBtn.href = `tel:+91${meta.phone}`;
+      callBtn.style.display = "inline-flex";
+      const askMsg = `Namaste ${meta.customer}, aapki KaamNear ${meta.title} service complete ho gayi hai. Kripya apna 4-digit Service OTP share karein taaki job close ho sake.`;
+      waBtn.href = `https://wa.me/91${meta.phone}?text=${encodeURIComponent(askMsg)}`;
+    } else {
+      callBtn.style.display = "none";
+      waBtn.href = `https://wa.me/?text=${encodeURIComponent("Namaste, kripya apna 4-digit KaamNear Service OTP share karein.")}`;
+    }
+
+    modal.classList.remove("hidden");
+    setTimeout(() => inputs[0]?.focus(), 80);
+  }
+
+  // Capture click on "Verify OTP & Complete" before native prompt runs
+  document.addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    if (btn.dataset.knOtpBypass === "1") return;
+    if (!/verify otp/i.test((btn.textContent || "").trim())) return;
+
+    const card = btn.closest(".knJobCardPro, .card, .jobCard, div[class*='card' i]") || btn.parentElement?.parentElement;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    openOtpModalFor(btn, card);
+  }, true);
+
+  // 3. Live Customer Job Requests Section + Cards Upgrade
+  function findJobSection() {
+    const h = Array.from(document.querySelectorAll("h1, h2, h3, h4")).find(el =>
+      /live customer job requests/i.test(el.textContent || "")
+    );
+    if (!h) return null;
+    return h.closest("section, .section, div")?.parentElement?.querySelector("section") || h.closest("section") || h.parentElement;
+  }
+
+  function findJobCards(section) {
+    if (!section) return [];
+    const destHeaders = Array.from(section.querySelectorAll("div, p, span, strong")).filter(el =>
+      el.children.length === 0 && /customer destination/i.test(el.textContent || "")
+    );
+    const cards = new Set();
+    destHeaders.forEach(dh => {
+      let cur = dh.parentElement;
+      while (cur && cur !== section) {
+        const txt = cur.textContent || "";
+        if (/1\.\s*Booked/i.test(txt) && /Amount:/i.test(txt)) {
+          cards.add(cur);
+          break;
+        }
+        cur = cur.parentElement;
+      }
+    });
+    return Array.from(cards);
+  }
+
+  function applyJobFilters(section) {
+    const cards = findJobCards(section);
+    let shown = 0;
+    const q = activeJobSearch.toLowerCase().trim();
+
+    cards.forEach(card => {
+      const meta = extractJobMeta(card);
+      const matchTab =
+        activeJobFilter === "all" ||
+        (activeJobFilter === "active" && !meta.isCompleted) ||
+        (activeJobFilter === "done" && meta.isCompleted);
+      const matchSearch = !q || (card.innerText || "").toLowerCase().includes(q);
+
+      const visible = matchTab && matchSearch;
+      card.style.display = visible ? "" : "none";
+      if (visible) shown++;
+    });
+
+    const cntEl = document.getElementById("knJobFilterCount");
+    if (cntEl) cntEl.textContent = `${shown} of ${cards.length} jobs`;
+  }
+
+  function enhanceJobSection() {
+    const section = findJobSection();
+    if (!section) return;
+    const cards = findJobCards(section);
+    if (!cards.length) return;
+
+    // Toolbar inject (Filter tabs + Search)
+    if (!document.getElementById("knJobProToolbar")) {
+      const heading = Array.from(section.querySelectorAll("h1, h2, h3, h4")).find(el =>
+        /live customer job requests/i.test(el.textContent || "")
+      );
+      const subP = heading?.nextElementSibling;
+      const toolbar = document.createElement("div");
+      toolbar.id = "knJobProToolbar";
+      toolbar.className = "knJobProToolbar";
+      toolbar.innerHTML = `
+        <div class="knJobTabGroup">
+          <button type="button" class="knJobTabBtn active" data-jtab="all">All Jobs</button>
+          <button type="button" class="knJobTabBtn" data-jtab="active">🔥 Active</button>
+          <button type="button" class="knJobTabBtn" data-jtab="done">✅ Completed</button>
+        </div>
+        <div class="knJobSearchWrap">
+          <input type="text" id="knJobSearchInput" placeholder="Customer naam, phone ya area khojein..." />
+          <span id="knJobFilterCount" class="knJobCountTag"></span>
+        </div>
+      `;
+      (subP || heading)?.insertAdjacentElement("afterend", toolbar);
+
+      toolbar.querySelectorAll(".knJobTabBtn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          activeJobFilter = btn.dataset.jtab;
+          toolbar.querySelectorAll(".knJobTabBtn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          applyJobFilters(section);
+        });
+      });
+
+      document.getElementById("knJobSearchInput")?.addEventListener("input", e => {
+        activeJobSearch = e.target.value || "";
+        applyJobFilters(section);
+      });
+    }
+
+    // Har job card ko upgrade karein
+    cards.forEach(card => {
+      card.classList.add("knJobCardPro");
+      if (card.dataset.knJobUpgraded === "1") return;
+      card.dataset.knJobUpgraded = "1";
+
+      const meta = extractJobMeta(card);
+
+      // A) Destination box mein Copy Address + Google Maps buttons jodein
+      const destBox = Array.from(card.querySelectorAll("div")).find(d =>
+        /customer destination/i.test(d.textContent || "") && d.children.length <= 5
+      );
+      if (destBox && !destBox.querySelector(".knDestMiniBar")) {
+        destBox.classList.add("knDestBoxPro");
+        const bar = document.createElement("div");
+        bar.className = "knDestMiniBar";
+        const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(meta.address || "India")}`;
+        bar.innerHTML = `
+          <a href="${mapUrl}" target="_blank" rel="noopener" class="knDestPill">🧭 Google Maps</a>
+          <button type="button" class="knDestPill knCopyAddrBtn">📋 Copy Address</button>
+        `;
+        bar.querySelector(".knCopyAddrBtn")?.addEventListener("click", async () => {
+          await navigator.clipboard.writeText(meta.address || "").catch(() => {});
+          if (typeof notify === "function") notify("📍 Customer address copy ho gaya!");
+        });
+        destBox.appendChild(bar);
+      }
+
+      // B) Quick Partner Action Bar (1-Click Call + 1-Click "On The Way 15 min" WhatsApp)
+      if (!card.querySelector(".knJobQuickProBar") && meta.phone.length === 10) {
+        const qBar = document.createElement("div");
+        qBar.className = "knJobQuickProBar";
+        const etaMsg = `Namaste ${meta.customer}, main aapki KaamNear (${meta.title}) service ke liye nikal chuka hoon. Lagbhag 15 minute mein aapki location par pahunch jaunga.`;
+        qBar.innerHTML = `
+          <a href="tel:+91${meta.phone}" class="knQuickPill call">📞 Call ${meta.phone}</a>
+          ${!meta.isCompleted ? `<a href="https://wa.me/91${meta.phone}?text=${encodeURIComponent(etaMsg)}" target="_blank" rel="noopener" class="knQuickPill eta">🚗 On The Way (15m)</a>` : `<span class="knQuickPill doneTag">✅ Job Completed</span>`}
+        `;
+        card.appendChild(qBar);
+      }
+    });
+
+    applyJobFilters(section);
+  }
+
+  const obs = new MutationObserver(() => enhanceJobSection());
+  obs.observe(document.body, { childList: true, subtree: true });
+  setInterval(enhanceJobSection, 1300);
+  setTimeout(enhanceJobSection, 500);
+})();
+// KAAMNEAR_JOB_CARDS_OTP_PRO_END
