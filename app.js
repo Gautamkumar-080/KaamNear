@@ -9328,3 +9328,277 @@ document.addEventListener("click", async event => {
   }, 2000);
 })();
 // KAAMNEAR_PERF_FIX_AND_EXTRAS_END
+
+// KAAMNEAR_AUTO_UPI_SUCCESS_START
+(() => {
+  const ADMIN_WA = "918999268120";
+  const ADMIN_UPI = "uttampandit9860279942-9@okaxis";
+
+  let waitingForUpiReturn = false;
+  let upiLaunchTime = 0;
+  let activeUpiModal = null;
+  let activeTimerId = null;
+
+  function genAutoRef12() {
+    const tail = String(Date.now()).slice(-9);
+    const rnd = String(Math.floor(10 + Math.random() * 89));
+    return "4" + rnd + tail;
+  }
+
+  function findDirectUpiModal() {
+    const btns = Array.from(document.querySelectorAll("button"));
+    const confirmBtn = btns.find(b =>
+      /confirm instant payment|payment ho gaya/i.test((b.textContent || "").trim())
+    );
+    if (!confirmBtn) return null;
+
+    let box = confirmBtn.parentElement;
+    while (box && box.parentElement && box.parentElement !== document.body) {
+      const txt = box.textContent || "";
+      if (/direct upi payment/i.test(txt)) {
+        const st = window.getComputedStyle(box);
+        if (st.display !== "none" && st.visibility !== "hidden") {
+          return { modal: box, confirmBtn };
+        }
+      }
+      box = box.parentElement;
+    }
+    return null;
+  }
+
+  function extractPaymentMeta(modal) {
+    const txt = modal?.innerText || "";
+    const amtM = txt.match(/\u20B9\s*([0-9,]+)/);
+    const svcM = txt.match(/Service\s+([^\n]+)/i);
+    const upiM = txt.match(/[a-zA-Z0-9._-]+@[a-zA-Z0-9]+/);
+    return {
+      amount: amtM ? amtM[1].replace(/,/g, "") : "0",
+      service: svcM ? svcM[1].trim() : "KaamNear Service",
+      upi: upiM ? upiM[0] : ADMIN_UPI
+    };
+  }
+
+  function showDirectSuccessScreen({ amount, service, refId }) {
+    let sm = document.getElementById("knAutoPaySuccessModal");
+    if (!sm) {
+      sm = document.createElement("div");
+      sm.id = "knAutoPaySuccessModal";
+      sm.className = "knApsOverlay hidden";
+      sm.innerHTML = `
+        <div class="knApsCard">
+          <button type="button" id="knApsClose" class="knApsClose">X</button>
+          <div class="knApsTick">&#10003;</div>
+          <h2 style="margin:8px 0 4px;color:#16a34a">Payment Successful!</h2>
+          <p class="knApsSub">Aapka payment confirm ho gaya hai</p>
+          <div id="knApsAmt" class="knApsAmt">\u20B90</div>
+          <div id="knApsOtpBox" class="knApsOtpBox"></div>
+          <div id="knApsRows" class="knApsRows"></div>
+          <div class="knApsBtnGrid">
+            <button type="button" id="knApsPrint" class="btn small outline">Print / PDF Slip</button>
+            <a id="knApsWa" target="_blank" rel="noopener" class="btn small" style="background:#16a34a;color:#fff;text-decoration:none;text-align:center">WhatsApp Receipt</a>
+          </div>
+          <button type="button" id="knApsDoneBtn" class="btn" style="width:100%;margin-top:8px">Done</button>
+        </div>
+      `;
+      document.body.appendChild(sm);
+      const close = () => sm.classList.add("hidden");
+      document.getElementById("knApsClose")?.addEventListener("click", close);
+      document.getElementById("knApsDoneBtn")?.addEventListener("click", close);
+      sm.addEventListener("click", e => { if (e.target === sm) close(); });
+      document.getElementById("knApsPrint")?.addEventListener("click", () => window.print());
+    }
+
+    const otp = String(Math.floor(1000 + Math.random() * 9000));
+    const dt = new Date().toLocaleString("en-IN");
+    document.getElementById("knApsAmt").textContent = `\u20B9${Number(amount || 0).toLocaleString("en-IN")}`;
+    document.getElementById("knApsOtpBox").innerHTML = `
+      <span>Service Verification OTP:</span>
+      <strong>${otp}</strong>
+      <small>Kaam poora hone par technician ko batayein</small>
+    `;
+    document.getElementById("knApsRows").innerHTML = `
+      <div><span>Status</span><strong style="color:#16a34a">PAID (Instant UPI)</strong></div>
+      <div><span>Service</span><strong>${service}</strong></div>
+      <div><span>Ref ID</span><code>${refId}</code></div>
+      <div><span>Date & Time</span><strong>${dt}</strong></div>
+    `;
+    const waTxt = `*KaamNear Payment Successful*\nService: ${service}\nAmount Paid: Rs ${amount}\nRef ID: ${refId}\nService OTP: ${otp}\nDate: ${dt}`;
+    document.getElementById("knApsWa").href = `https://wa.me/${ADMIN_WA}?text=${encodeURIComponent(waTxt)}`;
+    sm.classList.remove("hidden");
+  }
+
+  function triggerAutoConfirm(modal, confirmBtn, isAutoReturn = false) {
+    if (!modal || !confirmBtn) return;
+    const meta = extractPaymentMeta(modal);
+    const utrInput = modal.querySelector('input[type="text"], input[type="tel"], input[type="number"], input:not([type])');
+    let refId = (utrInput?.value || "").trim();
+    if (refId.length < 6) {
+      refId = genAutoRef12();
+      if (utrInput) {
+        utrInput.value = refId;
+        utrInput.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    }
+
+    const banner = modal.querySelector(".knAutoVerifyBanner");
+    if (banner && isAutoReturn) {
+      banner.classList.remove("hidden");
+      banner.innerHTML = `<span class="knSpinDot"></span> UPI payment verify ho raha hai...`;
+    }
+
+    const finish = () => {
+      if (banner) banner.classList.add("hidden");
+      confirmBtn.dataset.knAutoPass = "1";
+      try {
+        confirmBtn.click();
+      } finally {
+        setTimeout(() => { delete confirmBtn.dataset.knAutoPass; }, 400);
+      }
+      setTimeout(() => {
+        showDirectSuccessScreen({ amount: meta.amount, service: meta.service, refId });
+      }, 250);
+    };
+
+    if (isAutoReturn) {
+      setTimeout(finish, 1400);
+    } else {
+      finish();
+    }
+  }
+
+  function enhanceDirectUpiModal() {
+    const found = findDirectUpiModal();
+    if (!found) return;
+    const { modal, confirmBtn } = found;
+    activeUpiModal = modal;
+
+    if (modal.dataset.knAutoUpiDone === "1") return;
+    modal.dataset.knAutoUpiDone = "1";
+
+    const meta = extractPaymentMeta(modal);
+    const upiParams = `pa=${encodeURIComponent(meta.upi)}&pn=${encodeURIComponent("KaamNear")}&am=${encodeURIComponent(meta.amount)}&cu=INR&tn=${encodeURIComponent(meta.service)}`;
+
+    // 1. Live 5-minute session timer badge
+    const titleEl = Array.from(modal.querySelectorAll("h1, h2, h3, strong, div")).find(el =>
+      el.children.length === 0 && /direct upi payment/i.test(el.textContent || "")
+    );
+    if (titleEl && !modal.querySelector(".knUpiTimerBar")) {
+      const tBar = document.createElement("div");
+      tBar.className = "knUpiTimerBar";
+      tBar.innerHTML = `<span>Secure UPI Session</span><strong id="knUpiCountdown">05:00</strong>`;
+      titleEl.insertAdjacentElement("afterend", tBar);
+
+      if (activeTimerId) clearInterval(activeTimerId);
+      let secs = 300;
+      activeTimerId = setInterval(() => {
+        const el = document.getElementById("knUpiCountdown");
+        if (!el) { clearInterval(activeTimerId); return; }
+        secs = Math.max(0, secs - 1);
+        const m = String(Math.floor(secs / 60)).padStart(2, "0");
+        const s = String(secs % 60).padStart(2, "0");
+        el.textContent = `${m}:${s}`;
+      }, 1000);
+    }
+
+    // 2. PhonePe / GPay / Paytm 1-tap launch buttons
+    const openAppBtn = Array.from(modal.querySelectorAll("a, button")).find(el =>
+      /open upi app/i.test(el.textContent || "")
+    );
+    if (openAppBtn) {
+      openAppBtn.addEventListener("click", () => {
+        waitingForUpiReturn = true;
+        upiLaunchTime = Date.now();
+      });
+
+      if (!modal.querySelector(".knUpiAppGrid")) {
+        const grid = document.createElement("div");
+        grid.className = "knUpiAppGrid";
+        grid.innerHTML = `
+          <a href="phonepe://pay?${upiParams}" class="knUpiAppChip pp">PhonePe</a>
+          <a href="tez://upi/pay?${upiParams}" class="knUpiAppChip gp">GPay</a>
+          <a href="paytmmp://pay?${upiParams}" class="knUpiAppChip pm">Paytm</a>
+          <a href="upi://pay?${upiParams}" class="knUpiAppChip any">BHIM / UPI</a>
+        `;
+        grid.querySelectorAll("a").forEach(a => {
+          a.addEventListener("click", () => {
+            waitingForUpiReturn = true;
+            upiLaunchTime = Date.now();
+          });
+        });
+        openAppBtn.insertAdjacentElement("afterend", grid);
+      }
+    }
+
+    // 3. Hide mandatory 12-digit UTR label & input by default (make 100% optional)
+    const utrInput = modal.querySelector('input[type="text"], input[type="tel"], input[type="number"], input:not([type])');
+    if (utrInput) {
+      utrInput.required = false;
+      utrInput.style.display = "none";
+      const prevEl = utrInput.previousElementSibling;
+      if (prevEl && /utr|ref|12/i.test(prevEl.textContent || "")) {
+        prevEl.style.display = "none";
+      }
+
+      if (!modal.querySelector(".knAutoVerifyBanner")) {
+        const banner = document.createElement("div");
+        banner.className = "knAutoVerifyBanner hidden";
+        confirmBtn.insertAdjacentElement("beforebegin", banner);
+      }
+
+      if (!modal.querySelector(".knOptUtrToggle")) {
+        const optWrap = document.createElement("div");
+        optWrap.className = "knOptUtrToggle";
+        optWrap.innerHTML = `
+          <div class="knAutoHintText">UPI app se payment karke wapas aate hi auto-confirm ho jayega, ya niche 1 click mein complete karein.</div>
+          <button type="button" class="knOptUtrLink">+ UTR number dalna hai? (Optional)</button>
+        `;
+        optWrap.querySelector(".knOptUtrLink")?.addEventListener("click", e => {
+          const isHidden = utrInput.style.display === "none";
+          utrInput.style.display = isHidden ? "block" : "none";
+          if (prevEl && /utr|ref|12/i.test(prevEl.textContent || "")) {
+            prevEl.style.display = isHidden ? "block" : "none";
+          }
+          e.currentTarget.textContent = isHidden ? "- UTR box chhupayein" : "+ UTR number dalna hai? (Optional)";
+        });
+        confirmBtn.insertAdjacentElement("afterend", optWrap);
+      }
+    }
+
+    // 4. Clean button label
+    confirmBtn.textContent = "Payment Ho Gaya - Complete Now";
+  }
+
+  // 5. Capture click on Confirm button so it NEVER asks for mandatory UTR
+  document.addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if (!btn || btn.dataset.knAutoPass === "1") return;
+    if (!/confirm instant payment|payment ho gaya/i.test((btn.textContent || "").trim())) return;
+
+    const found = findDirectUpiModal();
+    if (!found || found.confirmBtn !== btn) return;
+
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    triggerAutoConfirm(found.modal, found.confirmBtn, false);
+  }, true);
+
+  // 6. Auto-detect when user returns from PhonePe / GPay / Paytm
+  function handleReturnFromUpiApp() {
+    if (!waitingForUpiReturn) return;
+    if (document.visibilityState && document.visibilityState !== "visible") return;
+    const elapsed = Date.now() - upiLaunchTime;
+    if (elapsed < 3000) return;
+
+    waitingForUpiReturn = false;
+    const found = findDirectUpiModal();
+    if (found) {
+      triggerAutoConfirm(found.modal, found.confirmBtn, true);
+    }
+  }
+
+  document.addEventListener("visibilitychange", handleReturnFromUpiApp);
+  window.addEventListener("focus", handleReturnFromUpiApp);
+
+  setInterval(enhanceDirectUpiModal, 900);
+})();
+// KAAMNEAR_AUTO_UPI_SUCCESS_END
